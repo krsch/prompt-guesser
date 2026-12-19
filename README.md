@@ -8,10 +8,11 @@ The codebase is now centered on the MVCC game core in [`src/mvcc`](src/mvcc) wit
 
 ## Getting started
 
-The project uses Node.js 22, pnpm, and TypeScript. To install dependencies, run:
+Use Node.js 22.13 or later in the 22.x series (see `.nvmrc`) and the pnpm version pinned in `package.json`. With Corepack installed, run the following from the repository root.
 
 ```bash
-pnpm install
+corepack enable
+pnpm install --frozen-lockfile
 ```
 
 Run the full check suite (type-check, lint, format check, tests) with:
@@ -25,7 +26,7 @@ pnpm run ci
 Automated tests are powered by [Vitest](https://vitest.dev/). Run the suite locally with:
 
 ```bash
-pnpm test -- --run
+pnpm test
 ```
 
 For watch mode during development:

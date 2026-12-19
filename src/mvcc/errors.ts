@@ -1,8 +1,5 @@
 export type DomainErrorCode =
-  | "invalid_request"
-  | "not_found"
-  | "conflict"
-  | "internal_error";
+  "invalid_request" | "not_found" | "conflict" | "internal_error";
 
 export class DomainError extends Error {
   constructor(

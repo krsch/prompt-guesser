@@ -7,12 +7,7 @@ export type PlayerId = string;
 export type TimePoint = number;
 
 export type RoundPhase =
-  | "prompt"
-  | "guessing"
-  | "voting"
-  | "scoring"
-  | "finished"
-  | "failed";
+  "prompt" | "guessing" | "voting" | "scoring" | "finished" | "failed";
 
 export interface LobbyState {
   readonly host: PlayerId;

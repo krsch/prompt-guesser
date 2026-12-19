@@ -103,12 +103,10 @@ describe("runGameCommand", () => {
   it("sends direct error and skips reactors when command is rejected", async () => {
     const command: GameCommand = {
       type: "RejectingCommand",
-      apply: vi.fn(
-        (): CommandResult => ({
-          kind: "ok",
-          state: makeGameState(),
-        }),
-      ),
+      apply: vi.fn((): CommandResult => ({
+        kind: "ok",
+        state: makeGameState(),
+      })),
     };
 
     const error = new CommandError("nope");

@@ -1,6 +1,7 @@
 {
   "name": "@prompt-guesser/core",
   "version": "0.1.0",
+  "packageManager": "pnpm@10.34.10",
   "type": "module",
   "private": false,
   "description": "Prompt Guesser is an online, turn-based party game for 4–6 players.",
@@ -34,23 +35,23 @@
   },
   "homepage": "https://github.com/krsch/prompt-guesser#readme",
   "engines": {
-    "node": "^22.0.0"
+    "node": "^22.13.0"
   },
   "devDependencies": {
-    "@eslint/js": "^9.38.0",
-    "@types/node": "^24.7.2",
-    "@typescript-eslint/eslint-plugin": "^8.46.2",
-    "@typescript-eslint/parser": "^8.46.2",
-    "@vitest/coverage-v8": "^3.2.4",
-    "eslint": "^9.38.0",
-    "eslint-config-prettier": "^10.1.8",
-    "eslint-plugin-boundaries": "^5.1.0",
-    "eslint-plugin-functional": "^9.0.2",
+    "@eslint/js": "^9.39.5",
+    "@types/node": "^22.20.8",
+    "@typescript-eslint/eslint-plugin": "^8.76.0",
+    "@typescript-eslint/parser": "^8.76.0",
+    "@vitest/coverage-v8": "^4.1.12",
+    "concurrently": "^9.2.5",
+    "eslint": "^9.39.5",
+    "eslint-config-prettier": "^10.2.0",
+    "eslint-plugin-boundaries": "^5.4.0",
+    "eslint-plugin-functional": "^9.0.5",
     "eslint-plugin-import": "^2.32.0",
     "globals": "^16.5.0",
-    "prettier": "^3.6.2",
-    "concurrently": "^9.1.0",
+    "prettier": "^3.10.3",
     "typescript": "^5.9.3",
-    "vitest": "^3.2.4"
+    "vitest": "^4.1.12"
   }
 }

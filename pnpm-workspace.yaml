@@ -1,3 +1,8 @@
 packages:
   - "."
   - "packages/*"
+
+# Remove once the lint plugins depend on patched versions directly.
+overrides:
+  "@boundaries/elements>handlebars": "^4.7.10"
+  "eslint-plugin-functional>deepmerge-ts": "^8.0.0"

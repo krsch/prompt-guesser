@@ -1,10 +1,9 @@
 // Flat ESLint configuration for Prompt Guesser
-// Works with ESLint v9+ and "type": "module"
 
 import js from "@eslint/js";
 import tsPlugin from "@typescript-eslint/eslint-plugin";
 import tsParser from "@typescript-eslint/parser";
-import importPlugin from "eslint-plugin-import";
+import importPlugin from "eslint-plugin-import-x";
 import functional from "eslint-plugin-functional";
 import boundaries from "eslint-plugin-boundaries";
 import prettierConfig from "eslint-config-prettier";
@@ -26,7 +25,7 @@ export default [
     },
     plugins: {
       "@typescript-eslint": tsPlugin,
-      import: importPlugin,
+      "import-x": importPlugin,
       functional,
       boundaries,
     },
@@ -36,7 +35,7 @@ export default [
         { type: "adapter", pattern: "src/adapters/**" },
         { type: "test", pattern: "tests/**" },
       ],
-      "import/internal-regex": "^(?:@prompt-guesser/core|(?:\\.\\./){2,}src/)",
+      "import-x/internal-regex": "^(?:@prompt-guesser/core|(?:\\.\\./){2,}src/)",
     },
     rules: {
       // --- Base ESLint + TS recommended ---
@@ -54,7 +53,7 @@ export default [
       ],
 
       // --- Imports & layering ---
-      "import/order": [
+      "import-x/order": [
         "error",
         {
           alphabetize: { order: "asc", caseInsensitive: true },
@@ -62,7 +61,7 @@ export default [
           "newlines-between": "always",
         },
       ],
-      "import/no-cycle": ["error", { maxDepth: 2 }],
+      "import-x/no-cycle": ["error", { maxDepth: 2 }],
       "boundaries/element-types": [
         "error",
         {

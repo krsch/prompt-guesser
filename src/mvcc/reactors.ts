@@ -1,8 +1,8 @@
-import type { GameStateChange } from "./GameStore.js";
-import type { GameCommand, GameId } from "./types.js";
 import type { Logger } from "../domain/ports/Logger.js";
 import type { MessageBus } from "../domain/ports/MessageBus.js";
 import type { Scheduler } from "../domain/ports/Scheduler.js";
+import type { GameStateChange } from "./GameStore.js";
+import type { GameCommand, GameId } from "./types.js";
 
 export interface GameReactorContextBase {
   readonly bus: MessageBus;

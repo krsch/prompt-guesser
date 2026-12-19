@@ -1,5 +1,5 @@
-import type { CommandError, StateFailureError } from "./errors.js";
 import type { GameConfig } from "../domain/GameConfig.js";
+import type { CommandError, StateFailureError } from "./errors.js";
 
 export type GameId = string;
 export type RoundId = string;

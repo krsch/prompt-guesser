@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { createGameConfig } from "../src/domain/GameConfig.js";
 import type { ImageGenerator } from "../src/domain/ports/ImageGenerator.js";
+import { PhaseTimeout } from "../src/mvcc/commands/PhaseTimeout.js";
 import { SetRoundImage } from "../src/mvcc/commands/SetRoundImage.js";
 import { ImageGenerationReactor } from "../src/mvcc/reactors/ImageGenerationReactor.js";
 import type { GameReactorContext } from "../src/mvcc/reactors.js";
@@ -96,3 +97,23 @@ function makeGenerator(): ImageGenerator {
     generate: vi.fn(async (prompt: string): Promise<string> => `https://img/${prompt}`),
   };
 }
+
+it("skips the prompt phase with zero scores on image failure", async () => {
+  const before = makeGameState({ prompts: {}, imageUrl: undefined });
+  const after = makeGameState({ prompts: { p1: "prompt" }, imageUrl: undefined });
+  const ctx = makeCtx();
+  const reactor = new ImageGenerationReactor({
+    generate: async (): Promise<string> => {
+      throw new Error("offline");
+    },
+  });
+  await reactor.handle({ before, after }, ctx, "ok");
+  expect(ctx.service.run).toHaveBeenCalledWith("game-1", expect.any(PhaseTimeout));
+  const command = vi.mocked(ctx.service.run).mock.calls[0]?.[1];
+  expect(command?.apply(after)).toMatchObject({
+    kind: "ok",
+    state: {
+      currentRound: { state: { phase: "finished", scores: { p1: 0, p2: 0 } } },
+    },
+  });
+});

@@ -1,3 +1,5 @@
+import { caseFold } from "unicode-case-folding";
+
 import { StateFailureError } from "./errors.js";
 import type { PlayerId, RoundState } from "./types.js";
 
@@ -25,36 +27,63 @@ export function randomPermutation(n: number, rng: () => number): readonly number
   return permutation;
 }
 
-export function canonicalSubmittedPlayers(state: RoundState): readonly PlayerId[] {
-  const prompts = state.prompts ?? {};
-  return state.players.filter((playerId) => prompts[playerId] !== undefined);
+export function comparisonKey(text: string): string {
+  return caseFold(text.normalize("NFC"))
+    .replace(/\p{P}/gu, "")
+    .replace(/[\s\p{White_Space}]+/gu, " ")
+    .trim();
 }
 
-export function generateShuffle(state: RoundState): readonly number[] {
-  const submitted = canonicalSubmittedPlayers(state);
-  const rng = mulberry32(state.seed);
-  return randomPermutation(submitted.length, rng);
+export function guessers(round: RoundState): readonly PlayerId[] {
+  return round.players.filter((id) => id !== round.activePlayer);
 }
 
-export function getShuffledPrompts(state: RoundState): readonly string[] {
-  if (!state.shuffleOrder) return [];
-  const submitted = canonicalSubmittedPlayers(state);
-  const prompts = state.prompts ?? {};
-  // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
-  return state.shuffleOrder.map((index) => prompts[submitted[index]!]!);
+export function matched(round: RoundState, id: PlayerId): boolean {
+  return Object.prototype.hasOwnProperty.call(round.matches ?? {}, id);
 }
 
-export function promptIndexToPlayerId(
-  state: RoundState,
-  index: number,
-): PlayerId | undefined {
-  if (!state.shuffleOrder) return undefined;
-  if (!Number.isInteger(index)) return undefined;
-  if (index < 0 || index >= state.shuffleOrder.length) return undefined;
-  const submitted = canonicalSubmittedPlayers(state);
-  // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
-  const submittedIndex = state.shuffleOrder[index]!;
-  return submitted[submittedIndex];
+export interface Option {
+  readonly text: string;
+  readonly authors: readonly PlayerId[];
+}
+
+// Explicit acceptance order also handles numeric player IDs.
+export function decoyAuthors(round: RoundState): readonly PlayerId[] {
+  return (
+    round.decoyOrder ??
+    guessers(round).filter((id) => typeof round.prompts?.[id] === "string")
+  );
+}
+
+export function options(round: RoundState): readonly Option[] {
+  const prompts = round.prompts ?? {};
+  const order = decoyAuthors(round);
+  const groups = new Map<string, Option>();
+  for (const id of [round.activePlayer, ...order]) {
+    const text = prompts[id];
+    if (text === undefined) continue;
+    const key = comparisonKey(text);
+    const group = groups.get(key);
+    // eslint-disable-next-line functional/immutable-data -- local grouping accumulator
+    groups.set(key, {
+      text: group?.text ?? text,
+      authors: [...(group?.authors ?? []), id],
+    });
+  }
+  return [...groups.values()];
+}
+
+export function generateShuffle(round: RoundState): readonly number[] {
+  return randomPermutation(options(round).length, mulberry32(round.seed));
+}
+
+export function ballot(round: RoundState): readonly Option[] {
+  const entries = options(round);
+  return (round.shuffleOrder ?? []).map((index) => {
+    const entry = entries[index];
+    if (!entry) throw new StateFailureError("Invalid option index");
+    return entry;
+  });
 }
 
 export function assertValidRoundState(state: RoundState): void {
@@ -114,11 +143,8 @@ export function assertValidRoundState(state: RoundState): void {
 
   if (state.phase === "voting") {
     const shuffleOrder = ensureDefined(state.shuffleOrder, "missing shuffle order");
-    const submittedPlayers = state.players.filter(
-      (pid) => state.prompts?.[pid] !== undefined,
-    );
     const sorted = [...shuffleOrder].sort((a, b) => a - b);
-    const expected = Array.from({ length: submittedPlayers.length }, (_, i) => i);
+    const expected = Array.from({ length: options(state).length }, (_, i) => i);
     if (!arraysEqual(sorted, expected))
       fail("shuffle order is not a valid permutation of submitted prompts");
   }

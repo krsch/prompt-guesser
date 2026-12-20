@@ -5,6 +5,7 @@ import { ConflictError } from "@prompt-guesser/core/mvcc/errors.js";
 import { StateFailureError } from "@prompt-guesser/core/mvcc/errors.js";
 
 import { createBackendApp } from "../src/app.js";
+import { SetRoundImage } from "../src/core.js";
 import type { GameId, GameService } from "../src/core.js";
 import type { BackendTestContext } from "./support/testContext.js";
 import { createTestContext } from "./support/testContext.js";
@@ -446,4 +447,106 @@ it("protects host actions and ignores spoofed actors", async () => {
     "host",
     "bob",
   ]);
+});
+
+it("keeps matches and ballots private across reconnects and reveals only after eligible votes", async () => {
+  const ctx = createTestContext();
+  const app = buildApp(ctx);
+  const host = cookieFor(ctx, "host", "Host"),
+    a = cookieFor(ctx, "a"),
+    b = cookieFor(ctx, "b"),
+    d = cookieFor(ctx, "d");
+  await joinPlayers(ctx, app, ["a", "b", "d"]);
+  const json = (cookie: string, body: object): RequestInit => ({
+    method: "POST",
+    headers: { cookie, "content-type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  const start = await app.request("/api/games/game-1/rounds/start", json(host, {}));
+  const path = start.headers.get("Location");
+  if (!path) throw new Error("Missing round path");
+  const id = path.slice(path.lastIndexOf("/") + 1);
+  const post = (
+    who: string,
+    action: string,
+    body: object,
+  ): ReturnType<typeof app.request> =>
+    app.request(path + "/" + action, json(who, { ...body, playerId: "host" }));
+  const me = (cookie: string): ReturnType<typeof app.request> =>
+    app.request(path + "/me?playerId=host", { headers: { cookie } });
+  expect((await me("")).status).toBe(401);
+  expect((await post("", "prompt", { prompt: "hidden" })).status).toBe(401);
+  expect((await post(a, "prompt", { prompt: "hidden" })).status).toBe(400);
+  expect((await post(host, "prompt", { prompt: "Real!" })).status).toBe(200);
+  await ctx.service.run(ctx.gameId, new SetRoundImage(id, "https://example.org/i"));
+  const events = ctx.bus.events.length;
+  expect(await (await post(a, "decoy", { prompt: "real" })).json()).toMatchObject({
+    matched: true,
+    prompt: null,
+  });
+  await post(a, "decoy", { prompt: "FIRST!" });
+  await post(b, "decoy", { prompt: "first" });
+  expect(ctx.bus.events).toHaveLength(events);
+  expect(JSON.stringify(ctx.bus.events)).not.toContain("Real!");
+  await post(d, "decoy", { prompt: "second" });
+  const snapshot = (await (await app.request(path)).json()) as {
+    ballot: { text: string; index: number }[];
+  };
+  expect(Object.keys(snapshot).sort()).toEqual([
+    "activePlayer",
+    "ballot",
+    "id",
+    "imageUrl",
+    "phase",
+    "players",
+  ]);
+  expect(snapshot.ballot.map((x) => x.text).sort()).toEqual([
+    "FIRST!",
+    "Real!",
+    "second",
+  ]);
+  snapshot.ballot.forEach((entry, index) =>
+    expect(entry).toEqual({ text: entry.text, index }),
+  );
+  expect(ctx.bus.events[events]?.event).toMatchObject({
+    state: { currentRound: { state: snapshot } },
+  });
+  const real = snapshot.ballot.findIndex((entry) => entry.text === "Real!");
+  expect((await post(a, "vote", { promptIndex: real })).status).toBe(400);
+  await post(b, "vote", { promptIndex: real });
+  expect(ctx.bus.events).toHaveLength(events + 1);
+  expect(await (await app.request(path)).json()).toEqual(snapshot);
+  expect(await (await me(a)).json()).toEqual({
+    ok: true,
+    matched: true,
+    match: "real",
+    prompt: "FIRST!",
+    vote: null,
+  });
+  expect(await (await me(b)).json()).toEqual({
+    ok: true,
+    matched: false,
+    match: null,
+    prompt: "first",
+    vote: real,
+  });
+  expect(await (await me(cookieFor(ctx, "a"))).json()).toEqual(
+    await (await me(a)).json(),
+  );
+  expect((await me(cookieFor(ctx, "new-id", "a"))).status).toBe(403);
+  expect((await me(cookieFor(ctx, "outside"))).status).toBe(403);
+  await post(d, "vote", { promptIndex: real });
+  const result = await (await app.request(path)).json();
+  expect(result).toMatchObject({
+    phase: "finished",
+    matches: { a: "real" },
+    votes: { b: real, d: real },
+    scores: { host: 0, a: 2, b: 2, d: 2 },
+    prompts: { host: "Real!" },
+    options: expect.arrayContaining([{ text: "FIRST!", authors: ["a", "b"] }]),
+  });
+
+  expect(ctx.bus.events[events + 1]?.event).toMatchObject({
+    state: { currentRound: { state: result } },
+  });
 });

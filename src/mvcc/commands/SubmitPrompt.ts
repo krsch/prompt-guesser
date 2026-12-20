@@ -1,4 +1,5 @@
 import { CommandError } from "../errors.js";
+import { comparisonKey } from "../rules.js";
 import type {
   CommandResult,
   GameCommand,
@@ -24,6 +25,13 @@ export class SubmitPrompt implements GameCommand {
 
     const round = currentRound.state;
 
+    if (!comparisonKey(this.prompt))
+      return { kind: "rejected", error: new CommandError("Empty prompt") };
+    if (
+      round.activePlayer === this.playerId &&
+      round.prompts?.[this.playerId] === this.prompt
+    )
+      return { kind: "ok", state };
     if (round.phase !== "prompt") {
       return {
         kind: "rejected",
@@ -39,15 +47,11 @@ export class SubmitPrompt implements GameCommand {
     }
 
     const prompts = round.prompts ?? {};
-    const existing = prompts[this.playerId];
-    if (existing !== undefined) {
-      if (existing !== this.prompt) {
-        return {
-          kind: "rejected",
-          error: new CommandError("Prompt already submitted with different content"),
-        };
-      }
-      return { kind: "ok", state };
+    if (typeof prompts[this.playerId] === "string") {
+      return {
+        kind: "rejected",
+        error: new CommandError("Prompt already submitted with different content"),
+      };
     }
 
     const nextRound = {

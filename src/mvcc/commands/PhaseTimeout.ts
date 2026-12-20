@@ -1,13 +1,11 @@
 import { CommandError } from "../errors.js";
-import { generateShuffle } from "../rules.js";
-import { computeVoteScores } from "../scoring.js";
+import { resolveSubmissions, finishVoting } from "../scoring.js";
 import type {
   CommandResult,
   GameCommand,
   GameState,
   PlayerId,
   RoundId,
-  RoundState,
 } from "../types.js";
 
 type TimeoutPhase = "prompt" | "guessing" | "voting";
@@ -63,12 +61,7 @@ export class PhaseTimeout implements GameCommand {
       }
 
       case "guessing": {
-        const nextRound = {
-          ...round,
-          phase: "voting" as const,
-          shuffleOrder: generateShuffle(round),
-          votes: {},
-        };
+        const nextRound = resolveSubmissions(round);
         return {
           kind: "ok",
           state: { ...state, currentRound: { ...currentRound, state: nextRound } },
@@ -76,7 +69,7 @@ export class PhaseTimeout implements GameCommand {
       }
 
       case "voting": {
-        const finishedRound = this.#finalizeWithVotes(round, round.votes ?? {});
+        const finishedRound = finishVoting(round);
 
         return {
           kind: "ok",
@@ -84,16 +77,5 @@ export class PhaseTimeout implements GameCommand {
         };
       }
     }
-  }
-
-  #finalizeWithVotes(round: RoundState, votes: Record<PlayerId, number>): RoundState {
-    const scores = computeVoteScores(round, votes);
-
-    return {
-      ...round,
-      votes,
-      scores,
-      phase: "finished" as const,
-    };
   }
 }

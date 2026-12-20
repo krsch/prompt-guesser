@@ -1,58 +1,41 @@
-import { StateFailureError } from "./errors.js";
-import { canonicalSubmittedPlayers } from "./rules.js";
-import type { PlayerId, RoundState } from "./types.js";
+import { ballot, generateShuffle, guessers, matched, options } from "./rules.js";
+import type { RoundState } from "./types.js";
 
-export function computeVoteScores(
-  round: RoundState,
-  votes: Record<PlayerId, number>,
-): Record<PlayerId, number> {
-  const shuffle = round.shuffleOrder;
-  if (!shuffle || shuffle.length === 0) {
-    throw new StateFailureError("Missing shuffle order for vote scoring");
-  }
+export function resolveSubmissions(round: RoundState): RoundState {
+  const unanimous = guessers(round).every((id) => matched(round, id));
+  const entries = options(round);
+  if (!unanimous && entries.length > 2)
+    return { ...round, phase: "voting", shuffleOrder: generateShuffle(round), votes: {} };
 
-  const submittedPlayers = canonicalSubmittedPlayers(round);
+  const scores = Object.fromEntries(
+    round.players.map((id) => {
+      if (unanimous) return [id, id === round.activePlayer ? 0 : 2];
+      const base = id === round.activePlayer || matched(round, id) ? 3 : 0;
+      return [id, base + (entries[1]?.authors.includes(id) ? 1 : 0)];
+    }),
+  );
+  return { ...round, phase: "finished", votes: {}, scores };
+}
 
-  const activeBaseIndex = submittedPlayers.indexOf(round.activePlayer);
-  const realPromptIndex = shuffle.indexOf(activeBaseIndex);
-  if (realPromptIndex === -1) {
-    throw new StateFailureError("Active player prompt not present in shuffle");
-  }
-
-  const totalVotes = Object.keys(votes).length;
-
-  const scoreGuessing = (playerId: PlayerId): number => {
-    const voteIndex = votes[playerId];
-    return voteIndex === realPromptIndex ? 3 : 0;
-  };
-
-  const scoreDeception = (playerId: PlayerId): number => {
-    if (playerId === round.activePlayer) return 0;
-    return Object.values(votes).filter((idx) => {
-      const submittedIndex = shuffle[idx];
-      if (submittedIndex === undefined) return false;
-      return submittedPlayers[submittedIndex] === playerId;
-    }).length;
-  };
-
-  const correctCount = Object.values(votes).filter(
-    (idx) => idx === realPromptIndex,
-  ).length;
-
-  const scoreBonus = (playerId: PlayerId): number => {
-    if (totalVotes === 0) return 0;
-
-    if (correctCount === 0 || correctCount === totalVotes) {
-      return votes[playerId] !== undefined ? 2 : 0;
-    }
-
-    return playerId === round.activePlayer ? 3 : 0;
-  };
-
-  const entries = round.players.map((pid) => {
-    const score = scoreGuessing(pid) + scoreDeception(pid) + scoreBonus(pid);
-    return [pid, score] as const;
-  });
-
-  return Object.fromEntries(entries) as Record<PlayerId, number>;
+export function finishVoting(round: RoundState): RoundState {
+  const votes = round.votes ?? {};
+  const entries = ballot(round);
+  const real = entries.findIndex((entry) => entry.authors.includes(round.activePlayer));
+  const players = guessers(round);
+  const correct = (id: string): boolean => matched(round, id) || votes[id] === real;
+  const unanimous =
+    players.every(correct) ||
+    players.every(
+      (id) => Object.prototype.hasOwnProperty.call(votes, id) && !correct(id),
+    );
+  const scores = Object.fromEntries(
+    round.players.map((id) => {
+      if (id === round.activePlayer) return [id, unanimous ? 0 : 3];
+      const index = entries.findIndex((entry) => entry.authors.includes(id));
+      const count = Object.values(votes).filter((vote) => vote === index).length;
+      const bonus = Math.ceil(count / (entries[index]?.authors.length ?? 1));
+      return [id, (unanimous ? 2 : correct(id) ? 3 : 0) + bonus];
+    }),
+  );
+  return { ...round, phase: "finished", votes, scores };
 }

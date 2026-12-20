@@ -3,10 +3,11 @@ import type { StandardSchemaV1 } from "@standard-schema/spec";
 import { Hono } from "hono";
 import type { Context, Next } from "hono";
 import { bodyLimit } from "hono/body-limit";
-import { randomUUID } from "node:crypto";
+import { randomInt, randomUUID } from "node:crypto";
 import { trim, minLength, number, object, optional, pipe, string } from "valibot";
 
 import { asDomainError } from "@prompt-guesser/core/mvcc/errors.js";
+import { privateRound } from "@prompt-guesser/core/mvcc/visibility.js";
 
 import type { PublishedEvent } from "./adapters/WebSocketBus.js";
 import {
@@ -245,7 +246,7 @@ export function createBackendApp({
       const activePlayer = payload.activePlayer ?? actor;
       const now = Date.now();
       const roundId = `round-${now}` as RoundId;
-      const seed = now;
+      const seed = randomInt(2 ** 32);
 
       try {
         await service.run(
@@ -307,6 +308,37 @@ export function createBackendApp({
     },
   );
 
+  async function privateResponse(
+    c: Context,
+    gameId: GameId,
+    id: RoundId,
+    playerId: string,
+  ): Promise<Response> {
+    const round = (await gameStore.loadGame(gameId)).currentRound?.state;
+    if (!round || round.id !== id)
+      return c.json(formatError("Round not found", "not_found"), 404);
+    if (!round.players.includes(playerId))
+      return c.json(formatError("Not a round participant", "forbidden"), 403);
+    return c.json({ ok: true, ...privateRound(round, playerId) });
+  }
+
+  app.get(
+    "/api/games/:gameId/rounds/:id/me",
+    auth,
+    sValidator("param", roundParamsSchema, handleValidationFailure),
+    async (c) => {
+      const { gameId, id } = c.req.valid("param");
+      try {
+        return await privateResponse(c, gameId, id, c.get("playerId"));
+      } catch (error) {
+        return respondWithMappedError(c, error, logger, {
+          action: "private_round",
+          roundId: id,
+        });
+      }
+    },
+  );
+
   app.post(
     "/api/games/:gameId/rounds/:id/prompt",
     auth,
@@ -322,7 +354,7 @@ export function createBackendApp({
 
       try {
         await service.run(gameId as GameId, command);
-        return c.json({ ok: true });
+        return await privateResponse(c, gameId, roundId, playerId);
       } catch (error) {
         return respondWithMappedError(c, error, logger, {
           action: "submit_prompt",
@@ -347,7 +379,7 @@ export function createBackendApp({
 
       try {
         await service.run(gameId as GameId, command);
-        return c.json({ ok: true });
+        return await privateResponse(c, gameId, roundId, playerId);
       } catch (error) {
         return respondWithMappedError(c, error, logger, {
           action: "submit_decoy",
@@ -372,7 +404,7 @@ export function createBackendApp({
 
       try {
         await service.run(gameId as GameId, command);
-        return c.json({ ok: true });
+        return await privateResponse(c, gameId, roundId, playerId);
       } catch (error) {
         return respondWithMappedError(c, error, logger, {
           action: "submit_vote",

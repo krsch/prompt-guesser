@@ -1,3 +1,4 @@
+import { ballot, matched, options, type Option } from "./rules.js";
 import type { GameState, PlayerId, RoundState } from "./types.js";
 
 export interface VisibleRoundState {
@@ -6,8 +7,11 @@ export interface VisibleRoundState {
   readonly activePlayer: RoundState["activePlayer"];
   readonly phase: RoundState["phase"];
   readonly imageUrl?: RoundState["imageUrl"];
-  readonly prompts?: Record<PlayerId, string | null> | undefined;
-  readonly votes?: Record<PlayerId, number | null> | undefined;
+  readonly ballot?: readonly { readonly index: number; readonly text: string }[];
+  readonly options?: readonly Option[];
+  readonly matches?: RoundState["matches"];
+  readonly prompts?: RoundState["prompts"];
+  readonly votes?: RoundState["votes"];
   readonly scores?: RoundState["scores"];
   readonly shuffleOrder?: RoundState["shuffleOrder"];
 }
@@ -43,35 +47,35 @@ export function projectVisibleState(state: GameState): VisibleGameState {
 function projectVisibleRound(round: RoundState): VisibleRoundState {
   const { id, players, activePlayer, phase, imageUrl, scores, shuffleOrder } = round;
 
+  const base = { id, players, activePlayer, phase, imageUrl };
+  if (phase === "finished")
+    return {
+      ...base,
+      prompts: round.prompts,
+      matches: round.matches ?? {},
+      votes: round.votes,
+      scores,
+      shuffleOrder,
+      options: shuffleOrder ? ballot(round) : options(round),
+    };
+  if (phase === "voting")
+    return { ...base, ballot: ballot(round).map(({ text }, index) => ({ text, index })) };
+  return base;
+}
+
+export function privateRound(
+  round: RoundState,
+  id: PlayerId,
+): {
+  readonly prompt: string | null;
+  readonly match: string | null;
+  readonly matched: boolean;
+  readonly vote: number | null;
+} {
   return {
-    id,
-    players,
-    activePlayer,
-    phase,
-    imageUrl,
-    prompts: redactedPrompts(round),
-    votes: redactedVotes(round),
-    scores,
-    shuffleOrder,
+    prompt: round.prompts?.[id] ?? null,
+    match: round.matches?.[id] ?? null,
+    matched: matched(round, id),
+    vote: round.votes?.[id] ?? null,
   };
-}
-
-function redactMapValues<T>(
-  phase: RoundState["phase"],
-  entries: Record<PlayerId, T> | undefined,
-): Record<PlayerId, T | null> | undefined {
-  if (!entries) return undefined;
-  if (phase === "finished") return entries as Record<PlayerId, T>;
-  return Object.fromEntries(Object.keys(entries).map((key) => [key, null])) as Record<
-    PlayerId,
-    T | null
-  >;
-}
-
-function redactedPrompts(round: RoundState): Record<PlayerId, string | null> | undefined {
-  return redactMapValues(round.phase, round.prompts);
-}
-
-function redactedVotes(round: RoundState): Record<PlayerId, number | null> | undefined {
-  return redactMapValues(round.phase, round.votes);
 }

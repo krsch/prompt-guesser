@@ -108,6 +108,7 @@ function makeInitialState(gameId: GameId): GameState {
   };
   return {
     id: gameId,
+    players: Object.fromEntries(["p1", "p2", "p3"].map((id) => [id, { id, name: id }])),
     lobby: {
       host: "p1",
       players: ["p1"],

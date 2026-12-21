@@ -4,9 +4,17 @@ import type { CommandResult, GameCommand, GameState, PlayerId } from "../types.j
 export class KickLobbyPlayer implements GameCommand {
   readonly type = "KickLobbyPlayer";
 
-  constructor(private readonly playerId: PlayerId) {}
+  constructor(
+    private readonly actor: PlayerId,
+    private readonly playerId: PlayerId,
+  ) {}
 
   apply(state: GameState): CommandResult {
+    if (state.lobby.host !== this.actor)
+      return {
+        kind: "rejected",
+        error: new CommandError("Only the host may perform this action"),
+      };
     const { lobby } = state;
     if (!lobby.players.includes(this.playerId)) {
       return { kind: "ok", state };

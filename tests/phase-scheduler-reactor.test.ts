@@ -100,6 +100,7 @@ function makeGameState({
 
   return {
     id: "game-1",
+    players: Object.fromEntries(["p1", "p2", "p3"].map((id) => [id, { id, name: id }])),
     lobby: { host: "p1", players: ["p1"], config },
     currentRound: {
       id: roundId,

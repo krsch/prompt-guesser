@@ -23,7 +23,7 @@ import {
   createGameConfig,
 } from "./core.js";
 import { createConsoleLogger } from "./logger.js";
-import { createSessionStore } from "./session.js";
+import { createSessionStore, readSession } from "./session.js";
 
 const DEFAULT_PORT = Number(process.env["PORT"] ?? 8787);
 export async function startServer(): Promise<void> {
@@ -32,16 +32,6 @@ export async function startServer(): Promise<void> {
   const config = createGameConfig();
   const gameStore = new InMemoryGameStore();
   const sessionStore = createSessionStore();
-  const initialGame = {
-    id: "game-1" as GameId,
-    lobby: {
-      host: "host",
-      players: ["host"],
-      config,
-    },
-  };
-  await gameStore.createGame(initialGame);
-
   let service: GameService;
   const scheduler = new RealScheduler({
     runTimeout: async (cmd: PhaseTimeout, gameId: GameId): Promise<void> => {
@@ -125,8 +115,7 @@ export async function startServer(): Promise<void> {
       }
 
       if (c.req.path.startsWith("/game/")) {
-        const sessionId = readSessionId(c.req.header("cookie"));
-        if (!sessionId || !sessionStore.get(sessionId)) {
+        if (!readSession(c, sessionStore)) {
           const redirectUrl = `/login?next=${encodeURIComponent(c.req.path)}`;
           return c.redirect(redirectUrl, 302);
         }
@@ -170,21 +159,6 @@ function resolveFrontendPath(): string | null {
     }
   }
   return null;
-}
-
-function readSessionId(cookieHeader: string | undefined): string | undefined {
-  if (!cookieHeader) return undefined;
-  const parsed = Object.fromEntries(
-    cookieHeader
-      .split(";")
-      .map((pair) => pair.trim().split("=", 2))
-      .filter(([key, value]) => Boolean(key) && Boolean(value))
-      .map(([key = "", value = ""]) => [
-        decodeURIComponent(key),
-        decodeURIComponent(value),
-      ]),
-  );
-  return parsed["pg-session"];
 }
 
 void startServer().catch((error) => {

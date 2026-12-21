@@ -22,6 +22,23 @@ function buildApp(testContext: BackendTestContext, port = 9999): Hono {
   });
 }
 
+function cookieFor(ctx: BackendTestContext, id: string, name = id): string {
+  return "pg-session=" + ctx.sessionStore.create({ id, name }).id;
+}
+async function joinPlayers(
+  ctx: BackendTestContext,
+  app: Hono,
+  ids: readonly string[],
+): Promise<void> {
+  for (const id of ids) {
+    const res = await app.request("/api/games/game-1/lobby/join", {
+      method: "POST",
+      headers: { cookie: cookieFor(ctx, id) },
+    });
+    expect(res.status).toBe(200);
+  }
+}
+
 describe("backend-local HTTP routes", () => {
   it("reports health status", async () => {
     const testContext = createTestContext();
@@ -35,18 +52,18 @@ describe("backend-local HTTP routes", () => {
     expect(typeof body["timestamp"]).toBe("number");
   });
 
-  it("starts a round via POST /api/round/start", async () => {
-    vi.useFakeTimers();
-    const now = new Date("2024-01-01T00:00:00Z");
-    vi.setSystemTime(now);
-
+  it("starts a round from the authenticated lobby roster", async () => {
     const testContext = createTestContext();
     const app = buildApp(testContext);
 
+    await joinPlayers(testContext, app, ["alice", "bob", "carol"]);
     const response = await app.request(`/api/games/${testContext.gameId}/rounds/start`, {
       method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ players: ["alice", "bob", "carol"], activePlayer: "alice" }),
+      headers: {
+        cookie: cookieFor(testContext, "host", "Host"),
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({ players: ["injected"], activePlayer: "alice" }),
     });
 
     expect(response.status).toBe(201);
@@ -76,8 +93,11 @@ describe("backend-local HTTP routes", () => {
 
     const response = await app.request(`/api/games/${testContext.gameId}/rounds/start`, {
       method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ players: [] }),
+      headers: {
+        cookie: cookieFor(testContext, "host", "Host"),
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({ activePlayer: 123 }),
     });
 
     expect(response.status).toBe(400);
@@ -91,8 +111,11 @@ describe("backend-local HTTP routes", () => {
 
     const response = await app.request(`/api/games//rounds/start`, {
       method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ players: ["alice", "bob", "carol"], activePlayer: "alice" }),
+      headers: {
+        cookie: cookieFor(testContext, "host", "Host"),
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({ players: ["injected"], activePlayer: "alice" }),
     });
 
     expect(response.status).toBe(404);
@@ -104,8 +127,11 @@ describe("backend-local HTTP routes", () => {
 
     const response = await app.request(`/api/games/missing-game/rounds/start`, {
       method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ players: ["alice", "bob", "carol"], activePlayer: "alice" }),
+      headers: {
+        cookie: cookieFor(testContext, "host", "Host"),
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({ players: ["injected"], activePlayer: "alice" }),
     });
 
     expect(response.status).toBe(404);
@@ -115,11 +141,15 @@ describe("backend-local HTTP routes", () => {
     const testContext = createTestContext();
     const app = buildApp(testContext);
 
+    await joinPlayers(testContext, app, ["carol", "dave", "erin"]);
     const startResponse = await app.request(
       `/api/games/${testContext.gameId}/rounds/start`,
       {
         method: "POST",
-        headers: { "content-type": "application/json" },
+        headers: {
+          cookie: cookieFor(testContext, "host", "Host"),
+          "content-type": "application/json",
+        },
         body: JSON.stringify({
           players: ["carol", "dave", "erin"],
           activePlayer: "carol",
@@ -193,7 +223,10 @@ describe("backend-local HTTP routes", () => {
       `/api/games/${testContext.gameId}/rounds/${testContext.gameId}/prompt`,
       {
         method: "POST",
-        headers: { "content-type": "application/json" },
+        headers: {
+          cookie: cookieFor(testContext, "host", "Host"),
+          "content-type": "application/json",
+        },
         body: JSON.stringify({ playerId: "p1", prompt: "hi" }),
       },
     );
@@ -223,7 +256,10 @@ describe("backend-local HTTP routes", () => {
       `/api/games/${testContext.gameId}/rounds/${testContext.gameId}/prompt`,
       {
         method: "POST",
-        headers: { "content-type": "application/json" },
+        headers: {
+          cookie: cookieFor(testContext, "host", "Host"),
+          "content-type": "application/json",
+        },
         body: JSON.stringify({ playerId: "p1", prompt: "hi" }),
       },
     );
@@ -239,7 +275,10 @@ describe("backend-local HTTP routes", () => {
 
     const response = await app.request("/api/games", {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: {
+        cookie: cookieFor(testContext, "host", "Host"),
+        "content-type": "application/json",
+      },
       body: JSON.stringify({ host: "new-host" }),
     });
 
@@ -249,10 +288,10 @@ describe("backend-local HTTP routes", () => {
       id: string;
       lobby: { players: string[] };
     };
-    expect(visible.lobby.players).toEqual(["new-host"]);
+    expect(visible.lobby.players).toEqual(["host"]);
     expect(location).toBe(`/api/games/${visible.id}`);
     const stored = await testContext.gameStore.loadGame(visible.id as GameId);
-    expect(stored.lobby.players).toEqual(["new-host"]);
+    expect(stored.lobby.players).toEqual(["host"]);
   });
 
   it("joins and leaves lobby via dedicated endpoints", async () => {
@@ -261,7 +300,10 @@ describe("backend-local HTTP routes", () => {
 
     const joinRes = await app.request(`/api/games/${testContext.gameId}/lobby/join`, {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: {
+        cookie: cookieFor(testContext, "alice"),
+        "content-type": "application/json",
+      },
       body: JSON.stringify({ playerId: "alice" }),
     });
     expect(joinRes.status).toBe(200);
@@ -270,7 +312,10 @@ describe("backend-local HTTP routes", () => {
 
     const leaveRes = await app.request(`/api/games/${testContext.gameId}/lobby/leave`, {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: {
+        cookie: cookieFor(testContext, "alice"),
+        "content-type": "application/json",
+      },
       body: JSON.stringify({ playerId: "alice" }),
     });
     expect(leaveRes.status).toBe(200);
@@ -284,13 +329,19 @@ describe("backend-local HTTP routes", () => {
 
     await app.request(`/api/games/${testContext.gameId}/lobby/join`, {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: {
+        cookie: cookieFor(testContext, "alice"),
+        "content-type": "application/json",
+      },
       body: JSON.stringify({ playerId: "alice" }),
     });
 
     const kickRes = await app.request(`/api/games/${testContext.gameId}/lobby/kick`, {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: {
+        cookie: cookieFor(testContext, "host", "Host"),
+        "content-type": "application/json",
+      },
       body: JSON.stringify({ playerId: "alice" }),
     });
 
@@ -298,4 +349,101 @@ describe("backend-local HTTP routes", () => {
     const visible = (await kickRes.json()) as { lobby: { players: string[] } };
     expect(visible.lobby.players).toEqual(["host"]);
   });
+});
+
+it("issues distinct public guest IDs and private revocable session cookies", async () => {
+  const ctx = createTestContext();
+  const app = buildApp(ctx);
+  const guest = async (): Promise<{ id: string; cookie: string }> => {
+    const res = await app.request("https://localhost/api/session", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ playerName: " Alice " }),
+    });
+    expect(res.status).toBe(201);
+    const profile = (await res.json()) as { id: string };
+    expect(profile).toEqual({ id: expect.any(String), name: "Alice" });
+    const header = res.headers.get("Set-Cookie") ?? "";
+    for (const flag of ["HttpOnly", "Secure", "SameSite=Lax"])
+      expect(header).toContain(flag);
+    const cookie = header.split(";")[0] ?? "";
+    expect(cookie).not.toContain(profile.id);
+    expect(
+      await (await app.request("/api/session", { headers: { cookie } })).json(),
+    ).toEqual(profile);
+    return { id: profile.id, cookie };
+  };
+  const first = await guest(),
+    second = await guest();
+  expect(first.id).not.toBe(second.id);
+  const headers = { cookie: first.cookie };
+  const created = await app.request("/api/games", { method: "POST", headers });
+  expect(created.headers.get("Set-Cookie")).toBeNull();
+  expect(await created.json()).toMatchObject({
+    players: { [first.id]: { id: first.id, name: "Alice" } },
+    lobby: { host: first.id },
+  });
+  const path = created.headers.get("Location") + "/lobby/join";
+  expect(
+    (await app.request(path, { method: "POST", headers: { cookie: second.cookie } }))
+      .status,
+  ).toBe(400);
+  expect((await app.request("/api/session", { method: "DELETE", headers })).status).toBe(
+    204,
+  );
+  expect((await app.request("/api/session", { headers })).status).toBe(401);
+  expect((await app.request("/api/games", { method: "POST", headers })).status).toBe(401);
+  expect(
+    (await app.request("/api/session", { headers: { cookie: second.cookie } })).status,
+  ).toBe(200);
+});
+
+it("rejects expired sessions", async () => {
+  const ctx = createTestContext();
+  const session = ctx.sessionStore.create({ id: "p", name: "Guest" });
+  vi.useFakeTimers();
+  try {
+    vi.setSystemTime(session.expiresAt);
+    expect(
+      (
+        await buildApp(ctx).request("/api/session", {
+          headers: { cookie: "pg-session=" + session.id },
+        })
+      ).status,
+    ).toBe(401);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("protects host actions and ignores spoofed actors", async () => {
+  const ctx = createTestContext(),
+    app = buildApp(ctx);
+  await joinPlayers(ctx, app, ["alice", "bob"]);
+  for (const path of [
+    "rounds/start",
+    "lobby/kick",
+    "lobby/leave",
+    "lobby/join",
+    "rounds/r/prompt",
+    "rounds/r/decoy",
+    "rounds/r/vote",
+  ]) {
+    expect(
+      (await app.request("/api/games/game-1/" + path, { method: "POST" })).status,
+    ).toBe(401);
+  }
+  const headers = { "content-type": "application/json", cookie: cookieFor(ctx, "alice") };
+  for (const path of ["rounds/start", "lobby/kick", "lobby/leave"]) {
+    const res = await app.request("/api/games/game-1/" + path, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ host: "host", playerId: "bob" }),
+    });
+    expect(res.status).toBe(path === "lobby/leave" ? 200 : 400);
+  }
+  expect((await ctx.gameStore.loadGame(ctx.gameId)).lobby.players).toEqual([
+    "host",
+    "bob",
+  ]);
 });

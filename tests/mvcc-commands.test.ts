@@ -20,7 +20,7 @@ describe("StartNextRound (pure)", () => {
       },
     });
 
-    const cmd = new StartNextRound("round-2", "p1", 123, 10);
+    const cmd = new StartNextRound("p1", "round-2", "p1", 123, 10);
     const res = cmd.apply(state);
 
     expect(res.kind).toBe("rejected");
@@ -29,7 +29,7 @@ describe("StartNextRound (pure)", () => {
 
   it("creates a new round when idle", () => {
     const state = makeGameState();
-    const cmd = new StartNextRound("round-2", "p2", 7, 20);
+    const cmd = new StartNextRound("p1", "round-2", "p2", 7, 20);
 
     const res = cmd.apply(state);
     if (res.kind !== "ok") throw new Error("expected ok");
@@ -269,6 +269,7 @@ function makeRoundState(overrides: Partial<RoundState> = {}): RoundState {
 function makeGameState(overrides: Partial<GameState> = {}): GameState {
   const base: GameState = {
     id: "game-1",
+    players: Object.fromEntries(["p1", "p2", "p3"].map((id) => [id, { id, name: id }])),
     lobby: {
       host: "p1",
       players: ["p1", "p2", "p3"],

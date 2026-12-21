@@ -26,21 +26,11 @@ export function api(path, options = {}) {
   });
 }
 
-export async function ensureSession(playerName) {
-  if (!playerName) throw new Error("Player name is required");
-  const session = await api("/session", {
-    method: "POST",
-    body: JSON.stringify({ playerName }),
-  });
-  localStorage.setItem("prompt-guesser:player-name", playerName);
-  return session;
-}
-
 export async function loadSession() {
   try {
     const session = await api("/session");
-    if (session?.playerName) {
-      localStorage.setItem("prompt-guesser:player-name", session.playerName);
+    if (session?.name) {
+      localStorage.setItem("prompt-guesser:player-name", session.name);
     }
     return session;
   } catch (_error) {
@@ -56,10 +46,6 @@ export function requireSessionOrRedirect(nextPath) {
     window.location.replace(loginUrl.toString());
     return null;
   });
-}
-
-export function storedName() {
-  return localStorage.getItem("prompt-guesser:player-name") ?? "";
 }
 
 export function setRoomCode(value) {

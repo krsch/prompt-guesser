@@ -4,7 +4,7 @@ import { Hono } from "hono";
 import type { Context, Next } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { randomUUID } from "node:crypto";
-import { array, minLength, number, object, optional, pipe, string } from "valibot";
+import { trim, minLength, number, object, optional, pipe, string } from "valibot";
 
 import { asDomainError } from "@prompt-guesser/core/mvcc/errors.js";
 
@@ -13,7 +13,6 @@ import {
   JoinLobby,
   KickLobbyPlayer,
   LeaveLobby,
-  SetLobbyPlayers,
   StartNextRound,
   SubmitDecoy,
   SubmitPrompt,
@@ -28,10 +27,9 @@ import {
   type Scheduler,
   type GameService,
 } from "./core.js";
-import type { Session, SessionStore } from "./session.js";
+import { loginGuest, logout, requireSession, type SessionStore } from "./session.js";
 
 const MAX_JSON_BYTES = 64 * 1024;
-const SESSION_COOKIE = "pg-session";
 
 export interface EventBus extends MessageBus {
   waitFor(
@@ -65,26 +63,20 @@ export function createBackendApp({
   const playerSchema = object({
     playerId: pipe(string(), minLength(1)),
   }) satisfies StandardSchemaV1;
-  const createGameSchema = object({
-    host: optional(pipe(string(), minLength(1))),
-  }) satisfies StandardSchemaV1;
-
+  const auth = requireSession(sessionStore);
   const startRoundSchema = object({
-    players: pipe(array(pipe(string(), minLength(1))), minLength(3)),
     activePlayer: optional(pipe(string(), minLength(1))),
   }) satisfies StandardSchemaV1;
 
   const promptSchema = object({
-    playerId: pipe(string(), minLength(1)),
     prompt: pipe(string(), minLength(1)),
   }) satisfies StandardSchemaV1;
 
   const voteSchema = object({
-    playerId: pipe(string(), minLength(1)),
     promptIndex: number(),
   }) satisfies StandardSchemaV1;
   const sessionSchema = object({
-    playerName: pipe(string(), minLength(1)),
+    playerName: pipe(string(), trim(), minLength(1)),
   }) satisfies StandardSchemaV1;
   const gameParamsSchema = object({
     gameId: pipe(string(), minLength(1)),
@@ -109,7 +101,7 @@ export function createBackendApp({
   app.use("/api/*", async (c: Context, next: Next): Promise<Response> => {
     c.header("Access-Control-Allow-Origin", "*");
     c.header("Access-Control-Allow-Headers", "Content-Type");
-    c.header("Access-Control-Allow-Methods", "GET,POST,OPTIONS");
+    c.header("Access-Control-Allow-Methods", "GET,POST,DELETE,OPTIONS");
     if (c.req.method === "OPTIONS") {
       return c.json({ ok: true });
     }
@@ -126,61 +118,44 @@ export function createBackendApp({
     sValidator("json", sessionSchema, handleValidationFailure),
     async (c) => {
       const { playerName } = c.req.valid("json");
-      const session = sessionStore.create(playerName);
-      const cookie = formatSessionCookie(session.id);
-      return c.newResponse(JSON.stringify(session), {
+      c.header("Cache-Control", "no-store");
+      return c.json(loginGuest(c, sessionStore, playerName), 201);
+    },
+  );
+
+  app.get("/api/session", auth, (c) => c.json(sessionStore.player(c.get("playerId"))));
+  app.delete("/api/session", (c) => {
+    logout(c, sessionStore);
+    return c.body(null, 204);
+  });
+
+  app.post("/api/games", auth, async (c) => {
+    const host = sessionStore.player(c.get("playerId"));
+    const gameId = createGameId();
+
+    try {
+      await gameStore.createGame({
+        id: gameId,
+        players: { [host.id]: host },
+        lobby: {
+          host: host.id,
+          players: [host.id],
+          config: defaultConfig,
+        },
+      });
+
+      const visible = projectVisibleState(await gameStore.loadGame(gameId));
+      return c.newResponse(JSON.stringify(visible), {
         status: 201,
         headers: {
           "content-type": "application/json",
-          "Set-Cookie": cookie,
+          Location: `/api/games/${gameId}`,
         },
       });
-    },
-  );
-
-  app.get("/api/session", (c: Context) => {
-    const session = readSession(c, sessionStore);
-    if (!session) {
-      return c.json(formatError("Session not found", "not_found", getRequestId(c)), 404);
+    } catch (error) {
+      return respondWithMappedError(c, error, logger, { action: "create_lobby" });
     }
-    return c.json(session);
   });
-
-  app.post(
-    "/api/games",
-    sValidator("json", createGameSchema, handleValidationFailure),
-    async (c) => {
-      const { host } = c.req.valid("json");
-      const session = host ? sessionStore.create(host) : readSession(c, sessionStore);
-      const resolvedHost = session?.playerName ?? host ?? "host";
-      const cookie = session ? formatSessionCookie(session.id) : undefined;
-
-      const gameId = createGameId();
-
-      try {
-        await gameStore.createGame({
-          id: gameId,
-          lobby: {
-            host: resolvedHost,
-            players: [resolvedHost],
-            config: defaultConfig,
-          },
-        });
-
-        const visible = projectVisibleState(await gameStore.loadGame(gameId));
-        return c.newResponse(JSON.stringify(visible), {
-          status: 201,
-          headers: {
-            "content-type": "application/json",
-            Location: `/api/games/${gameId}`,
-            ...(cookie ? { "Set-Cookie": cookie } : {}),
-          },
-        });
-      } catch (error) {
-        return respondWithMappedError(c, error, logger, { action: "create_lobby" });
-      }
-    },
-  );
 
   app.get(
     "/api/games/:gameId",
@@ -200,14 +175,15 @@ export function createBackendApp({
 
   app.post(
     "/api/games/:gameId/lobby/join",
+    auth,
     sValidator("param", gameParamsSchema, handleValidationFailure),
-    sValidator("json", playerSchema, handleValidationFailure),
+
     async (c) => {
       const { gameId } = c.req.valid("param");
-      const { playerId } = c.req.valid("json");
+      const playerId = c.get("playerId");
 
       try {
-        await service.run(gameId as GameId, new JoinLobby(playerId));
+        await service.run(gameId as GameId, new JoinLobby(sessionStore.player(playerId)));
         const visible = projectVisibleState(await gameStore.loadGame(gameId));
         return c.json(visible);
       } catch (error) {
@@ -218,11 +194,12 @@ export function createBackendApp({
 
   app.post(
     "/api/games/:gameId/lobby/leave",
+    auth,
     sValidator("param", gameParamsSchema, handleValidationFailure),
-    sValidator("json", playerSchema, handleValidationFailure),
+
     async (c) => {
       const { gameId } = c.req.valid("param");
-      const { playerId } = c.req.valid("json");
+      const playerId = c.get("playerId");
 
       try {
         await service.run(gameId as GameId, new LeaveLobby(playerId));
@@ -236,6 +213,7 @@ export function createBackendApp({
 
   app.post(
     "/api/games/:gameId/lobby/kick",
+    auth,
     sValidator("param", gameParamsSchema, handleValidationFailure),
     sValidator("json", playerSchema, handleValidationFailure),
     async (c) => {
@@ -243,7 +221,10 @@ export function createBackendApp({
       const { playerId } = c.req.valid("json");
 
       try {
-        await service.run(gameId as GameId, new KickLobbyPlayer(playerId));
+        await service.run(
+          gameId as GameId,
+          new KickLobbyPlayer(c.get("playerId"), playerId),
+        );
         const visible = projectVisibleState(await gameStore.loadGame(gameId));
         return c.json(visible);
       } catch (error) {
@@ -254,29 +235,22 @@ export function createBackendApp({
 
   app.post(
     "/api/games/:gameId/rounds/start",
+    auth,
     sValidator("param", gameParamsSchema, handleValidationFailure),
     sValidator("json", startRoundSchema, handleValidationFailure),
     async (c) => {
       const { gameId } = c.req.valid("param");
       const payload = c.req.valid("json");
-      const players = payload.players as readonly string[];
-      const fallbackActivePlayer = players[0];
-      if (!fallbackActivePlayer) {
-        return c.json(formatError("At least one player required"), 400);
-      }
-      const activePlayer = payload.activePlayer ?? fallbackActivePlayer;
-
+      const actor = c.get("playerId");
+      const activePlayer = payload.activePlayer ?? actor;
       const now = Date.now();
       const roundId = `round-${now}` as RoundId;
       const seed = now;
 
       try {
-        await gameStore.loadGame(gameId as GameId);
-
-        await service.run(gameId as GameId, new SetLobbyPlayers(players));
         await service.run(
           gameId as GameId,
-          new StartNextRound(roundId, activePlayer, seed, now),
+          new StartNextRound(actor, roundId, activePlayer, seed, now),
         );
         await scheduler.scheduleTimeout(
           roundId,
@@ -335,12 +309,14 @@ export function createBackendApp({
 
   app.post(
     "/api/games/:gameId/rounds/:id/prompt",
+    auth,
     sValidator("param", roundParamsSchema, handleValidationFailure),
     sValidator("json", promptSchema, handleValidationFailure),
     async (c) => {
       const { gameId, id } = c.req.valid("param");
       const roundId = id as RoundId;
-      const { playerId, prompt } = c.req.valid("json");
+      const playerId = c.get("playerId");
+      const { prompt } = c.req.valid("json");
 
       const command = new SubmitPrompt(roundId, playerId, prompt);
 
@@ -358,12 +334,14 @@ export function createBackendApp({
 
   app.post(
     "/api/games/:gameId/rounds/:id/decoy",
+    auth,
     sValidator("param", roundParamsSchema, handleValidationFailure),
     sValidator("json", promptSchema, handleValidationFailure),
     async (c) => {
       const { gameId, id } = c.req.valid("param");
       const roundId = id as RoundId;
-      const { playerId, prompt } = c.req.valid("json");
+      const playerId = c.get("playerId");
+      const { prompt } = c.req.valid("json");
 
       const command = new SubmitDecoy(roundId, playerId, prompt);
 
@@ -381,12 +359,14 @@ export function createBackendApp({
 
   app.post(
     "/api/games/:gameId/rounds/:id/vote",
+    auth,
     sValidator("param", roundParamsSchema, handleValidationFailure),
     sValidator("json", voteSchema, handleValidationFailure),
     async (c) => {
       const { gameId, id } = c.req.valid("param");
       const roundId = id as RoundId;
-      const { playerId, promptIndex } = c.req.valid("json");
+      const playerId = c.get("playerId");
+      const { promptIndex } = c.req.valid("json");
 
       const command = new SubmitVote(roundId, playerId, promptIndex);
 
@@ -544,32 +524,4 @@ function respondWithMappedError(
     logger.warn?.("request.error", logMeta);
   }
   return c.json(formatError(error, code, requestId), status);
-}
-
-function readSession(c: Context, store: SessionStore): Session | undefined {
-  const cookieHeader = c.req.header("cookie");
-  if (!cookieHeader) return undefined;
-  const sessionId = parseCookie(cookieHeader)[SESSION_COOKIE];
-  if (!sessionId) return undefined;
-  return store.get(sessionId);
-}
-
-function parseCookie(header: string): Record<string, string> {
-  return Object.fromEntries(
-    header
-      .split(";")
-      .map((pair) => pair.trim().split("=", 2))
-      .filter(([key, value]) => Boolean(key) && Boolean(value))
-      .map(([rawKey, rawValue]) => {
-        const key = rawKey ?? "";
-        const value = rawValue ?? "";
-        return [decodeURIComponent(key), decodeURIComponent(value)];
-      }),
-  );
-}
-
-function formatSessionCookie(sessionId: string): string {
-  return `${SESSION_COOKIE}=${encodeURIComponent(
-    sessionId,
-  )}; Path=/; HttpOnly; SameSite=Lax; Max-Age=31536000`;
 }

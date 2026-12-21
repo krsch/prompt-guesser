@@ -1,31 +1,97 @@
+/* eslint-disable functional/immutable-data -- in-memory transport store */
+import type { Context, MiddlewareHandler } from "hono";
+import { getCookie, setCookie, deleteCookie } from "hono/cookie";
+import { createMiddleware } from "hono/factory";
+import { randomUUID } from "node:crypto";
+
+import type { Player, PlayerId } from "./core.js";
+
+const cookieName = "pg-session";
+const lifetimeSeconds = 60 * 60 * 24 * 30;
+
 export interface Session {
   readonly id: string;
-  readonly playerName: string;
-  readonly createdAt: number;
+  readonly playerId: PlayerId;
+  readonly expiresAt: number;
 }
 
 export interface SessionStore {
-  create(playerName: string): Session;
-  get(sessionId: string): Session | undefined;
+  create(player: Player): Session;
+  get(id: string): Session | undefined;
+  revoke(id: string): void;
+  player(id: PlayerId): Player;
 }
 
 export function createSessionStore(): SessionStore {
-  const store = new Map<string, Session>();
-
+  const sessions = new Map<string, Session>();
+  const players = new Map<PlayerId, Player>();
   return {
-    create(playerName: string): Session {
-      const session: Session = {
-        id: `sess-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
-        playerName,
-        createdAt: Date.now(),
+    create(player): Session {
+      players.set(player.id, player);
+      const session = {
+        id: randomUUID(),
+        playerId: player.id,
+        expiresAt: Date.now() + lifetimeSeconds * 1000,
       };
-      // Sessions are ephemeral and intentionally mutable for the in-memory store.
-      // eslint-disable-next-line functional/immutable-data
-      store.set(session.id, session);
+      sessions.set(session.id, session);
       return session;
     },
-    get(sessionId: string): Session | undefined {
-      return store.get(sessionId);
+    get(id): Session | undefined {
+      const session = sessions.get(id);
+      if (session && session.expiresAt <= Date.now()) {
+        sessions.delete(id);
+        return undefined;
+      }
+      return session;
+    },
+    revoke(id): void {
+      sessions.delete(id);
+    },
+    player(id): Player {
+      const player = players.get(id);
+      if (!player) throw new Error("Missing player profile");
+      return player;
     },
   };
+}
+
+export function readSession(c: Context, store: SessionStore): Session | undefined {
+  const id = getCookie(c, cookieName);
+  return id ? store.get(id) : undefined;
+}
+
+export function logout(c: Context, store: SessionStore): void {
+  const id = getCookie(c, cookieName);
+  if (id) store.revoke(id);
+  deleteCookie(c, cookieName, { path: "/" });
+}
+
+export function loginGuest(c: Context, store: SessionStore, name: string): Player {
+  const previous = readSession(c, store);
+  if (previous) store.revoke(previous.id);
+  const player = { id: randomUUID(), name };
+  const session = store.create(player);
+  setCookie(c, cookieName, session.id, {
+    path: "/",
+    httpOnly: true,
+    sameSite: "Lax",
+    secure: new URL(c.req.url).protocol === "https:",
+    maxAge: lifetimeSeconds,
+  });
+  return player;
+}
+
+type AuthEnv = { readonly Variables: { readonly playerId: PlayerId } };
+export function requireSession(store: SessionStore): MiddlewareHandler<AuthEnv> {
+  return createMiddleware<AuthEnv>(async (c, next) => {
+    c.header("Cache-Control", "no-store");
+    const session = readSession(c, store);
+    if (!session)
+      return c.json(
+        { error: { code: "unauthorized", message: "Session required" } },
+        401,
+      );
+    c.set("playerId", session.playerId);
+    await next();
+  });
 }

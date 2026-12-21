@@ -18,14 +18,11 @@ export class ImageGenerationReactor implements GameReactor {
     if (after.phase !== "prompt") return;
     if (after.imageUrl) return;
 
-    const prompts = after.prompts ?? {};
-    const promptText = prompts[after.activePlayer];
+    const promptText = after.prompts[after.activePlayer];
     if (!promptText) return;
 
     const sameRoundBefore = before?.id === after.id ? before : undefined;
-    const hadPromptBefore =
-      sameRoundBefore?.prompts &&
-      sameRoundBefore.prompts[after.activePlayer] !== undefined;
+    const hadPromptBefore = sameRoundBefore?.prompts[after.activePlayer] !== undefined;
     const hadImageBefore = sameRoundBefore?.imageUrl !== undefined;
     if (hadPromptBefore || hadImageBefore) return;
 

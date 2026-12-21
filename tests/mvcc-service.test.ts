@@ -106,6 +106,9 @@ function makeInitialState(gameId: GameId): GameState {
     seed: 1,
     startedAt: 1,
     decoyOrder: [],
+    matches: {},
+    prompts: {},
+    votes: {},
   };
   return {
     id: gameId,

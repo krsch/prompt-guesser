@@ -26,7 +26,7 @@ export class SubmitVote implements GameCommand {
 
     const round = currentRound.state;
 
-    if (round.votes?.[this.playerId] === this.promptIndex) return { kind: "ok", state };
+    if (round.votes[this.playerId] === this.promptIndex) return { kind: "ok", state };
     if (round.phase !== "voting") {
       return { kind: "rejected", error: new CommandError("Not in voting phase") };
     }
@@ -60,7 +60,7 @@ export class SubmitVote implements GameCommand {
       ballot(round)[this.promptIndex]?.authors.includes(this.playerId)
     )
       return { kind: "rejected", error: new CommandError("Ineligible vote") };
-    const votes = round.votes ?? {};
+    const votes = round.votes;
     const existing = votes[this.playerId];
     if (typeof existing === "number") {
       return {

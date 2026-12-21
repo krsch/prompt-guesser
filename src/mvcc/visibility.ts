@@ -52,7 +52,7 @@ function projectVisibleRound(round: RoundState): VisibleRoundState {
     return {
       ...base,
       prompts: round.prompts,
-      matches: round.matches ?? {},
+      matches: round.matches,
       votes: round.votes,
       scores,
       shuffleOrder,
@@ -73,9 +73,9 @@ export function privateRound(
   readonly vote: number | null;
 } {
   return {
-    prompt: round.prompts?.[id] ?? null,
-    match: round.matches?.[id] ?? null,
+    prompt: round.prompts[id] ?? null,
+    match: round.matches[id] ?? null,
     matched: matched(round, id),
-    vote: round.votes?.[id] ?? null,
+    vote: round.votes[id] ?? null,
   };
 }

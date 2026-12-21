@@ -59,6 +59,8 @@ export class StartNextRound implements GameCommand {
       startedAt: this.startedAt,
       prompts: {},
       decoyOrder: [],
+      matches: {},
+      votes: {},
     };
 
     const nextState: GameState = {

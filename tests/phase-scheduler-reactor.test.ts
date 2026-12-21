@@ -112,6 +112,9 @@ function makeGameState({
         seed: 1,
         startedAt: 1,
         decoyOrder: [],
+        matches: {},
+        prompts: {},
+        votes: {},
       },
     },
   };

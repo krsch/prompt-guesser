@@ -66,7 +66,7 @@ function makeGameState({
   prompts,
   imageUrl,
 }: {
-  prompts: Record<string, string> | undefined;
+  prompts: Record<string, string>;
   imageUrl: string | undefined;
 }): GameState {
   const config = createGameConfig();
@@ -78,7 +78,9 @@ function makeGameState({
     seed: 1,
     startedAt: 1,
     decoyOrder: [],
-    ...(prompts !== undefined ? { prompts } : {}),
+    matches: {},
+    prompts,
+    votes: {},
     ...(imageUrl !== undefined ? { imageUrl } : {}),
   };
 

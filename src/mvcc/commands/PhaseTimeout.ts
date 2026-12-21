@@ -36,7 +36,7 @@ export class PhaseTimeout implements GameCommand {
         ) as Record<PlayerId, number>;
 
         const timeoutPrompt =
-          round.prompts?.[round.activePlayer] ?? ("[prompt timed out]" as const);
+          round.prompts[round.activePlayer] ?? ("[prompt timed out]" as const);
         const prompts = {
           ...round.prompts,
           [round.activePlayer]: timeoutPrompt,
@@ -50,7 +50,6 @@ export class PhaseTimeout implements GameCommand {
           prompts,
           imageUrl,
           scores,
-          votes: {},
           phase: "finished" as const,
         };
 

@@ -29,7 +29,7 @@ export class SubmitDecoy implements GameCommand {
 
     const key = comparisonKey(this.prompt);
     if (!key) return { kind: "rejected", error: new CommandError("Empty prompt") };
-    const prompts = round.prompts ?? {};
+    const prompts = round.prompts;
     const correct = key === comparisonKey(prompts[round.activePlayer] ?? "");
     if (
       this.playerId !== round.activePlayer &&

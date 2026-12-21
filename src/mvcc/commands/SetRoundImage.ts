@@ -20,7 +20,7 @@ export class SetRoundImage implements GameCommand {
       return { kind: "rejected", error: new CommandError("Round already advanced") };
     }
 
-    if (!round.prompts || round.prompts[round.activePlayer] === undefined) {
+    if (round.prompts[round.activePlayer] === undefined) {
       return { kind: "rejected", error: new CommandError("Prompt not yet submitted") };
     }
 

@@ -39,7 +39,7 @@ export function guessers(round: RoundState): readonly PlayerId[] {
 }
 
 export function matched(round: RoundState, id: PlayerId): boolean {
-  return Object.prototype.hasOwnProperty.call(round.matches ?? {}, id);
+  return Object.prototype.hasOwnProperty.call(round.matches, id);
 }
 
 export interface Option {
@@ -48,7 +48,7 @@ export interface Option {
 }
 
 export function options(round: RoundState): readonly Option[] {
-  const prompts = round.prompts ?? {};
+  const prompts = round.prompts;
   const groups = new Map<string, Option>();
   for (const id of [round.activePlayer, ...round.decoyOrder]) {
     const text = prompts[id];
@@ -108,12 +108,15 @@ export function assertValidRoundState(state: RoundState): void {
 
   if (state.phase === "failed") return;
 
+  for (const key of ["prompts", "matches", "votes"] as const) {
+    const map = state[key];
+    if (!map || typeof map !== "object" || Array.isArray(map))
+      fail("invalid or missing " + key);
+  }
+  if (!Array.isArray(state.decoyOrder)) fail("invalid or missing decoyOrder");
   const authors = new Set(state.decoyOrder);
-  const submitted = guessers(state).filter(
-    (id) => typeof state.prompts?.[id] === "string",
-  );
+  const submitted = guessers(state).filter((id) => typeof state.prompts[id] === "string");
   if (
-    !Array.isArray(state.decoyOrder) ||
     authors.size !== state.decoyOrder.length ||
     authors.size !== submitted.length ||
     submitted.some((id) => !authors.has(id))
@@ -121,7 +124,7 @@ export function assertValidRoundState(state: RoundState): void {
     fail("decoy order must contain each submitted decoy author exactly once");
 
   if (state.phase === "finished" || state.phase === "scoring") {
-    const votes = ensureDefined(state.votes, "missing votes");
+    const { votes } = state;
     const scores = ensureDefined(state.scores, "missing scores");
 
     for (const [pid, idx] of Object.entries(votes)) {
@@ -158,7 +161,7 @@ export function assertValidRoundState(state: RoundState): void {
     state.phase === "scoring" ||
     state.phase === "finished"
   ) {
-    const prompts = ensureDefined(state.prompts, "missing prompts");
+    const { prompts } = state;
 
     if (typeof prompts[state.activePlayer] !== "string")
       fail("missing real prompt from active player");
@@ -172,10 +175,8 @@ export function assertValidRoundState(state: RoundState): void {
   }
 
   if (state.phase === "prompt") {
-    if (state.prompts) {
-      for (const pid of Object.keys(state.prompts)) {
-        if (pid !== state.activePlayer) fail("unexpected decoy prompt in prompt phase");
-      }
+    for (const pid of Object.keys(state.prompts)) {
+      if (pid !== state.activePlayer) fail("unexpected decoy prompt in prompt phase");
     }
   }
 }

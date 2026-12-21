@@ -5,7 +5,7 @@ export function resolveSubmissions(round: RoundState): RoundState {
   const unanimous = guessers(round).every((id) => matched(round, id));
   const entries = options(round);
   if (!unanimous && entries.length > 2)
-    return { ...round, phase: "voting", shuffleOrder: generateShuffle(round), votes: {} };
+    return { ...round, phase: "voting", shuffleOrder: generateShuffle(round) };
 
   const scores = Object.fromEntries(
     round.players.map((id) => {
@@ -14,11 +14,11 @@ export function resolveSubmissions(round: RoundState): RoundState {
       return [id, base + (entries[1]?.authors.includes(id) ? 1 : 0)];
     }),
   );
-  return { ...round, phase: "finished", votes: {}, scores };
+  return { ...round, phase: "finished", scores };
 }
 
 export function finishVoting(round: RoundState): RoundState {
-  const votes = round.votes ?? {};
+  const votes = round.votes;
   const entries = ballot(round);
   const real = entries.findIndex((entry) => entry.authors.includes(round.activePlayer));
   const players = guessers(round);
@@ -37,5 +37,5 @@ export function finishVoting(round: RoundState): RoundState {
       return [id, (unanimous ? 2 : correct(id) ? 3 : 0) + bonus];
     }),
   );
-  return { ...round, phase: "finished", votes, scores };
+  return { ...round, phase: "finished", scores };
 }

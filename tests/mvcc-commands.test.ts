@@ -37,12 +37,30 @@ describe("StartNextRound (pure)", () => {
 
     expectValidState(res.state);
     expect(res.state.currentRound?.id).toBe("round-2");
-    expect(res.state.currentRound?.state.decoyOrder).toEqual([]);
-    expect(res.state.currentRound?.state.phase).toBe("prompt");
-    expect(res.state.currentRound?.state.prompts).toEqual({});
-    expect(res.state.currentRound?.state.activePlayer).toBe("p2");
+    const round = res.state.currentRound?.state;
+    expect(round?.phase).toBe("prompt");
+    expect(round?.activePlayer).toBe("p2");
+    expect(round?.decoyOrder).toEqual([]);
+    expect(round?.prompts).toEqual({});
+    expect(round?.matches).toEqual({});
+    expect(round?.votes).toEqual({});
   });
 });
+
+it.each(["prompts", "matches", "votes", "decoyOrder"] as const)(
+  "rejects a round missing %s",
+  (key) => {
+    const round = makeRoundState();
+    const incomplete = Object.fromEntries(
+      Object.entries(round).filter(([field]) => field !== key),
+    ) as unknown as RoundState;
+    expect(() =>
+      assertValidGameState(
+        makeGameState({ currentRound: { id: round.id, state: incomplete } }),
+      ),
+    ).toThrow("invalid or missing " + key);
+  },
+);
 
 describe("SubmitPrompt (pure)", () => {
   it("rejects submission from non-active player", () => {
@@ -229,7 +247,7 @@ describe("PhaseTimeout (pure)", () => {
     const finished = res.state.currentRound?.state;
     expect(finished?.phase).toBe("finished");
     expect(finished?.scores).toEqual({ p1: 0, p2: 0, p3: 0 });
-    expect(finished?.prompts?.[round.activePlayer]).toBe("[prompt timed out]");
+    expect(finished?.prompts[round.activePlayer]).toBe("[prompt timed out]");
     expect(finished?.imageUrl).toMatch(/^https?:\/\//);
   });
 
@@ -265,6 +283,7 @@ function makeRoundState(overrides: Partial<RoundState> = {}): RoundState {
     seed: 1,
     startedAt: 1,
     decoyOrder: [],
+    matches: {},
     prompts: {},
     votes: {},
     scores: {},

@@ -29,7 +29,7 @@ export class SubmitPrompt implements GameCommand {
       return { kind: "rejected", error: new CommandError("Empty prompt") };
     if (
       round.activePlayer === this.playerId &&
-      round.prompts?.[this.playerId] === this.prompt
+      round.prompts[this.playerId] === this.prompt
     )
       return { kind: "ok", state };
     if (round.phase !== "prompt") {
@@ -46,7 +46,7 @@ export class SubmitPrompt implements GameCommand {
       };
     }
 
-    const prompts = round.prompts ?? {};
+    const prompts = round.prompts;
     if (typeof prompts[this.playerId] === "string") {
       return {
         kind: "rejected",

@@ -5,7 +5,7 @@ import { ConflictError } from "@prompt-guesser/core/mvcc/errors.js";
 import { StateFailureError } from "@prompt-guesser/core/mvcc/errors.js";
 
 import { createBackendApp } from "../src/app.js";
-import { SetRoundImage } from "../src/core.js";
+import { SetRoundImage, PhaseTimeout } from "../src/core.js";
 import type { GameId, GameService } from "../src/core.js";
 import type { BackendTestContext } from "./support/testContext.js";
 import { createTestContext } from "./support/testContext.js";
@@ -479,6 +479,13 @@ it("keeps matches and ballots private across reconnects and reveals only after e
   expect((await post("", "prompt", { prompt: "hidden" })).status).toBe(401);
   expect((await post(a, "prompt", { prompt: "hidden" })).status).toBe(400);
   expect((await post(host, "prompt", { prompt: "Real!" })).status).toBe(200);
+  const generating = await (await app.request(path)).json();
+  expect(generating).toMatchObject({ phase: "generating" });
+  expect(generating).not.toHaveProperty("imageUrl");
+  expect(ctx.scheduler.scheduled.at(-1)).toMatchObject({
+    phase: "generating",
+    delayMs: ctx.config.generatingDurationMs,
+  });
   await ctx.service.run(ctx.gameId, new SetRoundImage(id, "https://example.org/i"));
   const events = ctx.bus.events.length;
   expect(await (await post(a, "decoy", { prompt: "real" })).json()).toMatchObject({
@@ -536,6 +543,7 @@ it("keeps matches and ballots private across reconnects and reveals only after e
   const result = await (await app.request(path)).json();
   expect(result).toMatchObject({
     phase: "finished",
+    outcome: "scored",
     matches: { a: "real" },
     votes: { b: real, d: real },
     scores: { host: 0, a: 2, b: 2, d: 2 },
@@ -546,4 +554,59 @@ it("keeps matches and ballots private across reconnects and reveals only after e
   expect(ctx.bus.events[events + 1]?.event).toMatchObject({
     state: { currentRound: { state: result } },
   });
+});
+
+it("acknowledges a pending image, ignores retries and keeps skipped prompts private", async () => {
+  let finish: (url: string) => void = () => {};
+  const pending = new Promise<string>((resolve) => {
+    finish = resolve;
+  });
+  const generate = vi.fn(() => pending);
+  const ctx = createTestContext({ generate });
+  const app = buildApp(ctx);
+  await joinPlayers(ctx, app, ["a", "b"]);
+  const headers = {
+    "content-type": "application/json",
+    cookie: cookieFor(ctx, "host", "Host"),
+  };
+  const start = await app.request("/api/games/game-1/rounds/start", {
+    method: "POST",
+    headers,
+    body: "{}",
+  });
+  const path = start.headers.get("Location");
+  if (!path) throw new Error("No round");
+  const id = path.slice(path.lastIndexOf("/") + 1);
+  const request = {
+    method: "POST",
+    headers,
+    body: JSON.stringify({ prompt: "private text" }),
+  };
+  for (let i = 0; i < 2; i++) {
+    const ack = await app.request(path + "/prompt", request);
+    expect(await ack.json()).toMatchObject({ ok: true, prompt: "private text" });
+  }
+  expect(generate).toHaveBeenCalledTimes(1);
+  expect(ctx.scheduler.scheduled.map((t) => t.phase)).toEqual(["prompt", "generating"]);
+  await expect(
+    ctx.service.run(ctx.gameId, new PhaseTimeout(id, "prompt")),
+  ).rejects.toThrow("Phase already advanced");
+  expect(await (await app.request(path)).json()).toMatchObject({ phase: "generating" });
+  await ctx.service.run(ctx.gameId, new PhaseTimeout(id, "generating"));
+  finish("https://example.com/late.png");
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  const skipped = await (await app.request(path)).json();
+  expect(skipped).toMatchObject({
+    phase: "finished",
+    outcome: "skipped",
+    reason: "image_timeout",
+    scores: { host: 0, a: 0, b: 0 },
+  });
+  expect(skipped).not.toHaveProperty("imageUrl");
+  expect(skipped).not.toHaveProperty("prompts");
+  expect(JSON.stringify(ctx.bus.events)).not.toContain("private text");
+  expect(ctx.bus.events.at(-1)?.event).toMatchObject({
+    state: { currentRound: { state: skipped } },
+  });
+  expect(ctx.logger.error).not.toHaveBeenCalled();
 });

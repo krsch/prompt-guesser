@@ -1,4 +1,5 @@
 import { CommandError } from "../errors.js";
+import { skipRound } from "../scoring.js";
 import type { CommandResult, GameCommand, GameState, RoundId } from "../types.js";
 
 export class SetRoundImage implements GameCommand {
@@ -6,7 +7,7 @@ export class SetRoundImage implements GameCommand {
 
   constructor(
     private readonly roundId: RoundId,
-    private readonly imageUrl: string,
+    private readonly imageUrl: string | null,
   ) {}
 
   apply(state: GameState): CommandResult {
@@ -16,26 +17,16 @@ export class SetRoundImage implements GameCommand {
     }
 
     const round = currentRound.state;
-    if (round.phase !== "prompt") {
-      return { kind: "rejected", error: new CommandError("Round already advanced") };
+    if (round.phase !== "generating") {
+      return {
+        kind: "rejected",
+        error: new CommandError("Round is not generating an image"),
+      };
     }
-
-    if (round.originalPrompt === undefined) {
-      return { kind: "rejected", error: new CommandError("Prompt not yet submitted") };
-    }
-
-    if (round.imageUrl) {
-      if (round.imageUrl === this.imageUrl) {
-        return { kind: "ok", state };
-      }
-      return { kind: "rejected", error: new CommandError("Image already set") };
-    }
-
-    const nextRound = {
-      ...round,
-      imageUrl: this.imageUrl,
-      phase: "guessing" as const,
-    };
+    const nextRound =
+      this.imageUrl && /^https?:\/\//.test(this.imageUrl)
+        ? { ...round, imageUrl: this.imageUrl, phase: "guessing" as const }
+        : skipRound(round, "image_failure");
 
     return {
       kind: "ok",

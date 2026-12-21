@@ -2,7 +2,6 @@ import { describe, expect, it, vi } from "vitest";
 
 import { createGameConfig } from "../src/domain/GameConfig.js";
 import type { ImageGenerator } from "../src/domain/ports/ImageGenerator.js";
-import { PhaseTimeout } from "../src/mvcc/commands/PhaseTimeout.js";
 import { SetRoundImage } from "../src/mvcc/commands/SetRoundImage.js";
 import { ImageGenerationReactor } from "../src/mvcc/reactors/ImageGenerationReactor.js";
 import type { GameReactorContext } from "../src/mvcc/reactors.js";
@@ -74,13 +73,17 @@ function makeGameState({
     id: "round-1",
     players: ["p1", "p2"],
     activePlayer: "p1",
-    phase: "prompt",
+
     startedAt: 1,
-    decoys: [],
+    decoys: [] as const,
     matches: {},
-    ...(originalPrompt === undefined ? {} : { originalPrompt }),
+
     votes: {},
-    ...(imageUrl !== undefined ? { imageUrl } : {}),
+    ...(originalPrompt === undefined
+      ? { phase: "prompt" as const }
+      : imageUrl === undefined
+        ? { phase: "generating" as const, originalPrompt }
+        : { phase: "guessing" as const, originalPrompt, imageUrl }),
   };
 
   return {
@@ -100,7 +103,7 @@ function makeGenerator(): ImageGenerator {
   };
 }
 
-it("skips the prompt phase with zero scores on image failure", async () => {
+it("records image failure as a skipped round with zero scores", async () => {
   const before = makeGameState({ originalPrompt: undefined, imageUrl: undefined });
   const after = makeGameState({ originalPrompt: "prompt", imageUrl: undefined });
   const ctx = makeCtx();
@@ -110,12 +113,19 @@ it("skips the prompt phase with zero scores on image failure", async () => {
     },
   });
   await reactor.handle({ before, after }, ctx, "ok");
-  expect(ctx.service.run).toHaveBeenCalledWith("game-1", expect.any(PhaseTimeout));
+  expect(ctx.service.run).toHaveBeenCalledWith("game-1", expect.any(SetRoundImage));
   const command = vi.mocked(ctx.service.run).mock.calls[0]?.[1];
   expect(command?.apply(after)).toMatchObject({
     kind: "ok",
     state: {
-      currentRound: { state: { phase: "finished", scores: { p1: 0, p2: 0 } } },
+      currentRound: {
+        state: {
+          phase: "finished",
+          outcome: "skipped",
+          reason: "image_failure",
+          scores: { p1: 0, p2: 0 },
+        },
+      },
     },
   });
 });

@@ -37,14 +37,23 @@ describe("PhaseSchedulerReactor", () => {
     );
   });
 
-  it("schedules guessing and voting when phase advances", async () => {
+  it("schedules generation, guessing and voting when phase advances", async () => {
     const reactor = new PhaseSchedulerReactor();
     const scheduler = { scheduleTimeout: vi.fn(async () => {}) };
     const ctx = makeCtx({ scheduler });
 
     const before = makeGameState({ roundId: "round-1", phase: "prompt" });
+    const generating = makeGameState({ roundId: "round-1", phase: "generating" });
+    await reactor.handle({ before, after: generating }, ctx, "ok");
+    await reactor.handle({ before: generating, after: generating }, ctx, "ok");
+    expect(scheduler.scheduleTimeout).toHaveBeenCalledExactlyOnceWith(
+      "round-1",
+      "generating",
+      4000,
+      generating.id,
+    );
     const afterGuessing = makeGameState({ roundId: "round-1", phase: "guessing" });
-    await reactor.handle({ before, after: afterGuessing }, ctx, "ok");
+    await reactor.handle({ before: generating, after: afterGuessing }, ctx, "ok");
     expect(scheduler.scheduleTimeout).toHaveBeenCalledWith(
       "round-1",
       "guessing",
@@ -90,10 +99,11 @@ function makeGameState({
   phase,
 }: {
   roundId: string;
-  phase: RoundState["phase"];
+  phase: Exclude<RoundState["phase"], "failed" | "finished">;
 }): GameState {
   const config = createGameConfig({
     promptDurationMs: 1_000,
+    generatingDurationMs: 4000,
     guessingDurationMs: 2_000,
     votingDurationMs: 3_000,
   });
@@ -108,9 +118,13 @@ function makeGameState({
         id: roundId,
         players: ["p1", "p2"],
         activePlayer: "p1",
-        phase,
+        ...(phase === "prompt"
+          ? { phase }
+          : phase === "generating"
+            ? { phase, originalPrompt: "prompt" }
+            : { phase, originalPrompt: "prompt", imageUrl: "https://img" }),
         startedAt: 1,
-        decoys: [],
+        decoys: [] as const,
         matches: {},
         votes: {},
       },

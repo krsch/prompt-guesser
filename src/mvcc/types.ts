@@ -6,9 +6,6 @@ export type RoundId = string;
 export type PlayerId = string;
 export type TimePoint = number;
 
-export type RoundPhase =
-  "prompt" | "guessing" | "voting" | "scoring" | "finished" | "failed";
-
 export interface LobbyState {
   readonly host: PlayerId;
   readonly players: readonly PlayerId[];
@@ -20,19 +17,85 @@ export interface Decoy {
   readonly text: string;
 }
 
-export interface RoundState {
+interface RoundBase {
   readonly id: RoundId;
   readonly players: readonly PlayerId[];
   readonly activePlayer: PlayerId;
-  readonly phase: RoundPhase;
   readonly startedAt: TimePoint;
-  readonly imageUrl?: string;
-  readonly originalPrompt?: string;
   readonly matches: Record<PlayerId, string>;
   readonly decoys: readonly Decoy[];
   readonly votes: Record<PlayerId, number>;
+}
+
+interface BeforeImage extends RoundBase {
+  readonly imageUrl?: never;
+  readonly decoys: readonly [];
+  readonly matches: Record<PlayerId, never>;
+  readonly votes: Record<PlayerId, never>;
+}
+
+export interface PromptRound extends BeforeImage {
+  readonly phase: "prompt";
+  readonly originalPrompt?: never;
+  readonly scores?: never;
+}
+
+export interface GeneratingRound extends BeforeImage {
+  readonly phase: "generating";
+  readonly originalPrompt: string;
+  readonly scores?: never;
+}
+
+interface IllustratedRound extends RoundBase {
+  readonly originalPrompt: string;
+  readonly imageUrl: string;
+}
+
+export interface GuessingRound extends IllustratedRound {
+  readonly phase: "guessing";
+  readonly votes: Record<PlayerId, never>;
+  readonly scores?: never;
+}
+
+export interface VotingRound extends IllustratedRound {
+  readonly phase: "voting";
+  readonly scores?: never;
+}
+
+export interface ScoredRound extends IllustratedRound {
+  readonly phase: "finished";
+  readonly outcome: "scored";
+  readonly scores: Record<PlayerId, number>;
+}
+
+export type SkippedRound = BeforeImage & {
+  readonly phase: "finished";
+  readonly outcome: "skipped";
+  readonly scores: Record<PlayerId, number>;
+} & (
+    | { readonly reason: "prompt_timeout"; readonly originalPrompt?: never }
+    | {
+        readonly reason: "image_failure" | "image_timeout";
+        readonly originalPrompt: string;
+      }
+  );
+
+export interface FailedRound extends RoundBase {
+  readonly phase: "failed";
+  readonly originalPrompt?: string;
+  readonly imageUrl?: string;
   readonly scores?: Record<PlayerId, number>;
 }
+
+export type FinishedRound = ScoredRound | SkippedRound;
+export type RoundState =
+  | PromptRound
+  | GeneratingRound
+  | GuessingRound
+  | VotingRound
+  | FinishedRound
+  | FailedRound;
+export type RoundPhase = RoundState["phase"];
 
 export interface Player {
   readonly id: PlayerId;

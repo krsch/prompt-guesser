@@ -43,15 +43,9 @@ export class SubmitPrompt implements GameCommand {
       };
     }
 
-    if (round.originalPrompt !== undefined) {
-      return {
-        kind: "rejected",
-        error: new CommandError("Prompt already submitted with different content"),
-      };
-    }
-
     const nextRound = {
       ...round,
+      phase: "generating" as const,
       originalPrompt: this.prompt,
     };
 

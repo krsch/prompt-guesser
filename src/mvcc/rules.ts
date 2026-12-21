@@ -57,7 +57,7 @@ export function assertValidRoundState(state: RoundState): void {
     "prompt",
     "guessing",
     "voting",
-    "scoring",
+    "generating",
     "finished",
     "failed",
   ];
@@ -72,14 +72,32 @@ export function assertValidRoundState(state: RoundState): void {
       fail("invalid or missing " + key);
   }
   if (!Array.isArray(state.decoys)) fail("invalid or missing decoys");
-  if (state.phase === "prompt") {
-    if (state.decoys.length) fail("unexpected decoy in prompt phase");
-  } else {
-    if (typeof state.originalPrompt !== "string")
-      fail("missing real prompt from active player");
-    if (!state.imageUrl || !/^https?:\/\//.test(state.imageUrl))
-      fail("missing or invalid image URL");
-  }
+  const skipped = state.phase === "finished" && state.outcome === "skipped";
+  if (state.phase === "finished") {
+    if (state.outcome !== "scored" && !skipped) fail("missing round outcome");
+    if (skipped) {
+      if (!["prompt_timeout", "image_failure", "image_timeout"].includes(state.reason))
+        fail("invalid skip reason");
+      if (state.players.some((id) => state.scores?.[id] !== 0))
+        fail("skipped round must have zero scores");
+    }
+  } else if (state.scores !== undefined) fail("scores before finish");
+
+  const waiting = state.phase === "prompt" || state.phase === "generating";
+  if (waiting || skipped) {
+    if (
+      state.imageUrl !== undefined ||
+      state.decoys.length ||
+      Object.keys(state.matches).length ||
+      Object.keys(state.votes).length
+    )
+      fail("unexpected data before image");
+  } else if (!state.imageUrl || !/^https?:\/\//.test(state.imageUrl))
+    fail("missing or invalid image URL");
+  if (state.phase === "prompt" || (skipped && state.reason === "prompt_timeout")) {
+    if (state.originalPrompt !== undefined) fail("unexpected original prompt");
+  } else if (typeof state.originalPrompt !== "string")
+    fail("missing real prompt from active player");
   const players = guessers(state);
   const originalKey = comparisonKey(state.originalPrompt ?? "");
   if (state.originalPrompt !== undefined && !originalKey) fail("empty original prompt");
@@ -94,14 +112,14 @@ export function assertValidRoundState(state: RoundState): void {
   const entries = ballot(state);
   if (state.phase === "voting" && entries.length < 3) fail("insufficient voting options");
   for (const [id, index] of Object.entries(state.votes)) {
-    if (!["voting", "finished", "scoring"].includes(state.phase) || entries.length < 3)
+    if (!["voting", "finished"].includes(state.phase) || entries.length < 3)
       fail("vote without ballot");
     if (!players.includes(id) || matched(state, id)) fail("ineligible voter");
     const choice = entries[index];
     if (!Number.isInteger(index) || !choice || choice.authors.includes(id))
       fail("invalid vote");
   }
-  if (state.phase === "finished" || state.phase === "scoring") {
+  if (state.phase === "finished") {
     const scores = state.scores;
     if (!scores) return fail("missing scores");
     for (const pid of state.players) {

@@ -1,7 +1,14 @@
 import { ballot, guessers, matched } from "./rules.js";
-import type { RoundState } from "./types.js";
+import type {
+  GuessingRound,
+  VotingRound,
+  ScoredRound,
+  GeneratingRound,
+  PromptRound,
+  SkippedRound,
+} from "./types.js";
 
-export function resolveSubmissions(round: RoundState): RoundState {
+export function resolveSubmissions(round: GuessingRound): VotingRound | ScoredRound {
   const unanimous = guessers(round).every((id) => matched(round, id));
   const entries = ballot(round);
   if (!unanimous && entries.length > 2) return { ...round, phase: "voting" };
@@ -13,10 +20,10 @@ export function resolveSubmissions(round: RoundState): RoundState {
       return [id, base + (round.decoys.some((decoy) => decoy.author === id) ? 1 : 0)];
     }),
   );
-  return { ...round, phase: "finished", scores };
+  return { ...round, phase: "finished", outcome: "scored", scores };
 }
 
-export function finishVoting(round: RoundState): RoundState {
+export function finishVoting(round: VotingRound): ScoredRound {
   const votes = round.votes;
   const entries = ballot(round);
   const real = entries.findIndex((entry) => entry.authors.includes(round.activePlayer));
@@ -36,5 +43,21 @@ export function finishVoting(round: RoundState): RoundState {
       return [id, (unanimous ? 2 : correct(id) ? 3 : 0) + bonus];
     }),
   );
-  return { ...round, phase: "finished", scores };
+  return { ...round, phase: "finished", outcome: "scored", scores };
+}
+
+export function skipRound(
+  round: PromptRound | GeneratingRound,
+  imageReason: "image_failure" | "image_timeout" = "image_timeout",
+): SkippedRound {
+  const scores = Object.fromEntries(round.players.map((id) => [id, 0]));
+  if (round.phase === "prompt")
+    return {
+      ...round,
+      phase: "finished",
+      outcome: "skipped",
+      reason: "prompt_timeout",
+      scores,
+    };
+  return { ...round, phase: "finished", outcome: "skipped", reason: imageReason, scores };
 }

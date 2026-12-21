@@ -286,7 +286,7 @@ describe("runGameCommand", () => {
   });
 });
 
-function makeRoundState(overrides: Partial<RoundState> = {}): RoundState {
+function makeRoundState(): RoundState {
   const base: RoundState = {
     id: "round-1",
     players: ["p1", "p2"],
@@ -296,10 +296,9 @@ function makeRoundState(overrides: Partial<RoundState> = {}): RoundState {
     decoys: [],
     matches: {},
     votes: {},
-    scores: {},
   };
 
-  return { ...base, ...overrides };
+  return base;
 }
 
 function makeGameState(overrides: Partial<GameState> = {}): GameState {

@@ -37,8 +37,9 @@ Each round consists of five **steps**:
 
 ### Step 2 — Image Generation
 
-- The system generates an image based on the submitted prompt.
-- Once complete, the image is shown to all players.
+- Accepting the prompt starts the `generating` phase. The prompt deadline no longer applies. The original remains private and guesses are closed.
+- Generation has a separate 120-second default deadline (`generatingDurationMs`). Failure or timeout skips the round. Late results are ignored.
+- Once complete, the image is shown to all players and the decoy timer starts.
 
 ### Step 3 — Decoy submission
 
@@ -58,7 +59,7 @@ Reveal the original, all authors, independent matches, actual votes and scores t
 
 | Outcome                                                | Prompt Giver | Each correct guesser | Each incorrect voter |
 | ------------------------------------------------------ | -----------: | -------------------: | -------------------: |
-| Prompt timeout or image generation failure             |            0 |                    0 |                    0 |
+| Prompt timeout, image failure or image timeout         |            0 |                    0 |                    0 |
 | Everyone correct                                       |            0 |                    2 |                    — |
 | Voting skipped for zero or one decoy                   |            3 |                    3 |                    — |
 | Everyone voted incorrectly, nobody missing             |            0 |                    — |                    2 |
@@ -70,13 +71,15 @@ In voting rounds, each author also gets the votes for their decoy divided by its
 
 Under `/api/games/:gameId/rounds/:id`, POST to `prompt` or `decoy` with a JSON `prompt`, or to `vote` with a zero-based `promptIndex`. The session cookie identifies the player. The server uses the authenticated player ID for submissions and recovery. Keep the cookie when reconnecting. These responses and GET `me` privately return the player's accepted `prompt` (original or decoy), independent `match` text, `matched` flag and `vote` index. Missing values are null.
 
+Finished rounds carry `outcome: "scored"` or `outcome: "skipped"`. A skipped round reports zero scores and a reason (`prompt_timeout`, `image_failure` or `image_timeout`). It has no public prompt, image or ballot. Skipping voting alone still yields a scored round.
+
 Public round snapshots and WebSocket updates share the same projection. During voting, `ballot` contains only ordered index and text pairs. At reveal, `options` includes authors in ballot order if voting occurred. The original belongs to the active player.
 
 ---
 
 ## 4. Round Timing
 
-- Each step has an automatic timer (e.g., 60 seconds for writing, 30 seconds for guessing).
+- Default timers allow 45 seconds for the prompt, 120 seconds for image generation, 60 seconds for decoys and 45 seconds for voting.
 - When the timer expires:
   - Missing submissions are ignored.
   - The game automatically progresses to the next step.

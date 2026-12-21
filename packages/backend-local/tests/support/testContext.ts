@@ -4,6 +4,8 @@ import type { PublishedEvent } from "../../src/adapters/WebSocketBus.js";
 import type { EventBus } from "../../src/app.js";
 import {
   BroadcastReactor,
+  ImageGenerationReactor,
+  type ImageGenerator,
   PhaseSchedulerReactor,
   GameService,
   InMemoryGameStore,
@@ -96,7 +98,7 @@ export interface BackendTestContext {
   readonly sessionStore: ReturnType<typeof createSessionStore>;
 }
 
-export function createTestContext(): BackendTestContext {
+export function createTestContext(generator?: ImageGenerator): BackendTestContext {
   const config = createGameConfig({
     promptDurationMs: 10_000,
     guessingDurationMs: 20_000,
@@ -119,7 +121,11 @@ export function createTestContext(): BackendTestContext {
   };
   const service = new GameService({
     store: gameStore,
-    reactors: [new BroadcastReactor(), new PhaseSchedulerReactor()],
+    reactors: [
+      new BroadcastReactor(),
+      new PhaseSchedulerReactor(),
+      ...(generator ? [new ImageGenerationReactor(generator)] : []),
+    ],
     reactorContext: { bus, scheduler, logger },
   });
   void gameStore.createGame(initialState);

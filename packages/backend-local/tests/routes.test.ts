@@ -501,11 +501,7 @@ it("keeps matches and ballots private across reconnects and reveals only after e
     "phase",
     "players",
   ]);
-  expect(snapshot.ballot.map((x) => x.text).sort()).toEqual([
-    "FIRST!",
-    "Real!",
-    "second",
-  ]);
+  expect(snapshot.ballot.map((x) => x.text)).toEqual(["FIRST!", "Real!", "second"]);
   snapshot.ballot.forEach((entry, index) =>
     expect(entry).toEqual({ text: entry.text, index }),
   );
@@ -543,7 +539,7 @@ it("keeps matches and ballots private across reconnects and reveals only after e
     matches: { a: "real" },
     votes: { b: real, d: real },
     scores: { host: 0, a: 2, b: 2, d: 2 },
-    prompts: { host: "Real!" },
+    prompts: { host: "Real!", a: "FIRST!", b: "first", d: "second" },
     options: expect.arrayContaining([{ text: "FIRST!", authors: ["a", "b"] }]),
   });
 

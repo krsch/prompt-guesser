@@ -16,7 +16,6 @@ export class StartNextRound implements GameCommand {
     private readonly actor: PlayerId,
     private readonly roundId: RoundId,
     private readonly activePlayer: PlayerId,
-    private readonly seed: number,
     private readonly startedAt: TimePoint,
   ) {}
 
@@ -55,10 +54,8 @@ export class StartNextRound implements GameCommand {
       players: [...players],
       activePlayer: this.activePlayer,
       phase: "prompt",
-      seed: this.seed,
       startedAt: this.startedAt,
-      prompts: {},
-      decoyOrder: [],
+      decoys: [],
       matches: {},
       votes: {},
     };

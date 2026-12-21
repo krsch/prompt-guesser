@@ -1,3 +1,4 @@
+import { displayBallot, type BallotEntry } from "./ballot.js";
 import {
   ApiError,
   api,
@@ -28,6 +29,8 @@ const errorPanel = document.getElementById("error-panel");
 const errorText = document.getElementById("error-text");
 const backToLobby = document.getElementById("back-to-lobby");
 const retryLoad = document.getElementById("retry-load");
+let updates: WebSocket | undefined;
+let renderVersion = 0;
 let currentGameId: string | null = null;
 
 init();
@@ -65,6 +68,35 @@ async function bootstrap(gameId: string): Promise<void> {
   try {
     const game = await api(`/games/${encodeURIComponent(gameId)}`);
     renderGame(game, session.id);
+    updates?.close();
+    const socket = new WebSocket(
+      `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws/${encodeURIComponent(gameId)}`,
+    );
+    updates = socket;
+    // A phase may have changed between the initial snapshot and subscription.
+    socket.onopen = async (): Promise<void> => {
+      const version = renderVersion;
+      try {
+        const latest = await api(`/games/${encodeURIComponent(gameId)}`);
+        if (
+          socket === updates &&
+          renderVersion === version &&
+          JSON.stringify(game) !== JSON.stringify(latest)
+        )
+          renderGame(latest, session.id);
+      } catch {
+        if (socket === updates) setStatus("Could not refresh the game. Reload to retry.");
+      }
+    };
+    socket.onclose = (): void => {
+      if (socket === updates)
+        setStatus("Live updates disconnected. Reload to reconnect.");
+    };
+    socket.onmessage = (event): void => {
+      const update = JSON.parse(event.data);
+      if (socket === updates && update.type === "GameStateUpdated")
+        renderGame(update.state, session.id);
+    };
     hideError();
     setStatus(`Joined as ${session.name}.`);
   } catch (error) {
@@ -86,26 +118,57 @@ async function bootstrap(gameId: string): Promise<void> {
   }
 }
 
+interface VisibleRound {
+  readonly id: string;
+  readonly phase: string;
+  readonly activePlayer: string;
+  readonly imageUrl?: string;
+  readonly players: readonly string[];
+  readonly ballot?: readonly BallotEntry[];
+  readonly scores?: Readonly<Record<string, number>>;
+  readonly prompts?: Readonly<Record<string, string>>;
+}
 function renderGame(
   visible: {
+    readonly id: string;
+    readonly currentRound?: { readonly state: VisibleRound };
     readonly lobby: { readonly players: readonly string[] };
     readonly players: Readonly<Record<string, { readonly name: string }>>;
   },
   self: string,
 ): void {
+  const round = visible.currentRound?.state;
   renderPlayers(
     visible.lobby.players.map((id) => ({
       id,
       name: visible.players[id]?.name ?? "Unknown player",
+      points: round?.scores?.[id] ?? 0,
     })),
     self,
   );
+  const version = ++renderVersion;
   renderPhase();
+  if (round?.phase === "voting" && round.ballot) {
+    void renderVoting(visible.id, round, round.ballot, self, version).catch((error) => {
+      if (version === renderVersion) setStatus(error.message);
+    });
+  } else if (round?.phase === "finished") {
+    if (phaseLabel) phaseLabel.textContent = "Finished";
+    if (phaseTitle) phaseTitle.textContent = "Original prompt";
+    if (phaseDescription)
+      phaseDescription.textContent =
+        round.prompts?.[round.activePlayer] ?? "Round complete";
+    submissionsList?.replaceChildren();
+  }
   renderTimer(0, 0);
 }
 
 function renderPlayers(
-  players: readonly { readonly id: string; readonly name: string }[],
+  players: readonly {
+    readonly id: string;
+    readonly name: string;
+    readonly points: number;
+  }[],
   self: string,
 ): void {
   if (!playerList) return;
@@ -126,7 +189,7 @@ function renderPlayers(
 
   players
     .slice()
-    .sort((a, b) => a.name.localeCompare(b.name))
+    .sort((a, b) => b.points - a.points || a.name.localeCompare(b.name))
     .forEach((player) => {
       const item = document.createElement("li");
       item.className = "player";
@@ -137,15 +200,85 @@ function renderPlayers(
           <div class="player__name"></div>
           <div class="player__status">In lobby</div>
         </div>
-        <strong>0 pts</strong>
+        <strong>${player.points} pts</strong>
       `;
       const label = item.querySelector(".player__name");
       if (label) label.textContent = player.name + (isYou ? " (you)" : "");
       playerList.appendChild(item);
     });
 
-  if (leaderLine) leaderLine.textContent = `${players[0]?.name} · 0 pts`;
+  const leader = players.reduce((best, player) =>
+    player.points > best.points ? player : best,
+  );
+  if (leaderLine) leaderLine.textContent = `${leader.name} · ${leader.points} pts`;
   if (roundLabel) roundLabel.textContent = "Round 1";
+}
+
+async function renderVoting(
+  gameId: string,
+  round: VisibleRound,
+  entries: readonly BallotEntry[],
+  self: string,
+  version: number,
+): Promise<void> {
+  if (!submissionsList) return;
+  const path = `/games/${encodeURIComponent(gameId)}/rounds/${encodeURIComponent(round.id)}`;
+  const choices = displayBallot(
+    entries,
+    `ballot:${gameId}:${round.id}:${self}`,
+    sessionStorage,
+  );
+  if (phaseLabel) phaseLabel.textContent = "Voting";
+  if (phaseTitle) phaseTitle.textContent = "Which prompt created this image?";
+  if (phaseDescription) phaseDescription.textContent = "Waiting for votes.";
+  const placeholder = phaseImage?.querySelector(".image-shell__placeholder");
+  if (placeholder && round.imageUrl) {
+    const image = document.createElement("img");
+    image.src = round.imageUrl;
+    image.alt = "Generated image for this round";
+    image.style.maxWidth = "100%";
+    placeholder.replaceChildren(image);
+  }
+  const tag = phaseImage?.querySelector(".image-shell__tag");
+  if (tag) tag.textContent = "Voting";
+  submissionsList.replaceChildren();
+  const eligible = round.players.includes(self) && self !== round.activePlayer;
+  const mine = eligible ? await api(path + "/me") : null;
+  if (version !== renderVersion) return;
+  const canVote = mine && !mine.matched && mine.vote === null;
+  if (phaseDescription)
+    phaseDescription.textContent = canVote
+      ? "Choose one prompt. You cannot vote for your own decoy."
+      : mine?.vote != null
+        ? "Vote recorded."
+        : "Waiting for votes.";
+  const buttons: HTMLButtonElement[] = choices.map((entry) => {
+    const row = document.createElement("li");
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "secondary full";
+    button.disabled = !canVote;
+    button.textContent = entry.text + (mine?.vote === entry.index ? " ✓" : "");
+    button.onclick = async (): Promise<void> => {
+      for (const other of buttons) other.disabled = true;
+      try {
+        await api(path + "/vote", {
+          method: "POST",
+          body: JSON.stringify({ promptIndex: entry.index }),
+        });
+        if (version !== renderVersion) return;
+        button.textContent = entry.text + " ✓";
+        if (phaseDescription) phaseDescription.textContent = "Vote recorded.";
+      } catch (error) {
+        if (version !== renderVersion) return;
+        for (const other of buttons) other.disabled = false;
+        if (phaseDescription) phaseDescription.textContent = (error as Error).message;
+      }
+    };
+    row.append(button);
+    submissionsList.append(row);
+    return button;
+  });
 }
 
 function renderPhase(): void {

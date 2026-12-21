@@ -29,12 +29,11 @@ export class SubmitDecoy implements GameCommand {
 
     const key = comparisonKey(this.prompt);
     if (!key) return { kind: "rejected", error: new CommandError("Empty prompt") };
-    const prompts = round.prompts;
-    const correct = key === comparisonKey(prompts[round.activePlayer] ?? "");
+    const existing = round.decoys.find((decoy) => decoy.author === this.playerId);
+    const correct = key === comparisonKey(round.originalPrompt ?? "");
     if (
       this.playerId !== round.activePlayer &&
-      ((correct && matched(round, this.playerId)) ||
-        prompts[this.playerId] === this.prompt)
+      ((correct && matched(round, this.playerId)) || existing?.text === this.prompt)
     )
       return { kind: "ok", state };
     if (round.phase !== "guessing") {
@@ -55,7 +54,7 @@ export class SubmitDecoy implements GameCommand {
       };
     }
 
-    if (Object.prototype.hasOwnProperty.call(prompts, this.playerId))
+    if (existing)
       return {
         kind: "rejected",
         error: new CommandError("Prompt already submitted with different content"),
@@ -64,11 +63,10 @@ export class SubmitDecoy implements GameCommand {
       ? { ...round, matches: { ...round.matches, [this.playerId]: this.prompt } }
       : {
           ...round,
-          prompts: { ...prompts, [this.playerId]: this.prompt },
-          decoyOrder: [...round.decoyOrder, this.playerId],
+          decoys: [...round.decoys, { author: this.playerId, text: this.prompt }],
         };
     const nextRound =
-      updated.decoyOrder.length === updated.players.length - 1
+      updated.decoys.length === updated.players.length - 1
         ? resolveSubmissions(updated)
         : updated;
 

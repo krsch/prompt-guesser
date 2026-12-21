@@ -1,17 +1,16 @@
-import { ballot, generateShuffle, guessers, matched, options } from "./rules.js";
+import { ballot, guessers, matched } from "./rules.js";
 import type { RoundState } from "./types.js";
 
 export function resolveSubmissions(round: RoundState): RoundState {
   const unanimous = guessers(round).every((id) => matched(round, id));
-  const entries = options(round);
-  if (!unanimous && entries.length > 2)
-    return { ...round, phase: "voting", shuffleOrder: generateShuffle(round) };
+  const entries = ballot(round);
+  if (!unanimous && entries.length > 2) return { ...round, phase: "voting" };
 
   const scores = Object.fromEntries(
     round.players.map((id) => {
       if (unanimous) return [id, id === round.activePlayer ? 0 : 2];
       const base = id === round.activePlayer || matched(round, id) ? 3 : 0;
-      return [id, base + (entries[1]?.authors.includes(id) ? 1 : 0)];
+      return [id, base + (round.decoys.some((decoy) => decoy.author === id) ? 1 : 0)];
     }),
   );
   return { ...round, phase: "finished", scores };

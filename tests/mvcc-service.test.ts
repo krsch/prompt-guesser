@@ -103,11 +103,9 @@ function makeInitialState(gameId: GameId): GameState {
     players: ["p1"],
     activePlayer: "p1",
     phase: "prompt" as const,
-    seed: 1,
     startedAt: 1,
-    decoyOrder: [],
+    decoys: [],
     matches: {},
-    prompts: {},
     votes: {},
   };
   return {

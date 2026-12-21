@@ -15,20 +15,23 @@ export interface LobbyState {
   readonly config: GameConfig;
 }
 
+export interface Decoy {
+  readonly author: PlayerId;
+  readonly text: string;
+}
+
 export interface RoundState {
   readonly id: RoundId;
   readonly players: readonly PlayerId[];
   readonly activePlayer: PlayerId;
   readonly phase: RoundPhase;
-  readonly seed: number;
   readonly startedAt: TimePoint;
   readonly imageUrl?: string;
-  readonly prompts: Record<PlayerId, string>;
+  readonly originalPrompt?: string;
   readonly matches: Record<PlayerId, string>;
-  readonly decoyOrder: readonly PlayerId[];
+  readonly decoys: readonly Decoy[];
   readonly votes: Record<PlayerId, number>;
   readonly scores?: Record<PlayerId, number>;
-  readonly shuffleOrder?: readonly number[];
 }
 
 export interface Player {

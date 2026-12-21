@@ -8,7 +8,7 @@ const outDir = fileURLToPath(new URL("./dist", import.meta.url));
 const watchMode = process.argv.includes("--watch");
 
 const staticFiles = ["lobby.html", "game.html", "login.html", "styles.css"];
-const entryPoints = ["lobby.ts", "game.ts", "shared.js"];
+const entryPoints = ["lobby.ts", "game.ts", "shared.js", "ballot.ts"];
 
 async function main() {
   await rm(outDir, { recursive: true, force: true });

@@ -3,7 +3,7 @@ import type { StandardSchemaV1 } from "@standard-schema/spec";
 import { Hono } from "hono";
 import type { Context, Next } from "hono";
 import { bodyLimit } from "hono/body-limit";
-import { randomInt, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { trim, minLength, number, object, optional, pipe, string } from "valibot";
 
 import { asDomainError } from "@prompt-guesser/core/mvcc/errors.js";
@@ -243,12 +243,11 @@ export function createBackendApp({
       const activePlayer = payload.activePlayer ?? actor;
       const now = Date.now();
       const roundId = `round-${now}` as RoundId;
-      const seed = randomInt(2 ** 32);
 
       try {
         await service.run(
           gameId as GameId,
-          new StartNextRound(actor, roundId, activePlayer, seed, now),
+          new StartNextRound(actor, roundId, activePlayer, now),
         );
         const visible = projectVisibleState(await gameStore.loadGame(gameId));
         return c.newResponse(JSON.stringify(visible), {

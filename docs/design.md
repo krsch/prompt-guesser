@@ -50,7 +50,7 @@ A match earns one correct guess, acknowledged privately. The guesser cannot vote
 
 When everyone has supplied a decoy or time runs out, check for unanimous independent matches first. Otherwise, skip voting if there are fewer than two distinct decoys. Skipped ballots record no votes.
 
-For other rounds, shuffle the original and one option per decoy group using a private random seed. Everyone except the Prompt Giver and independent matchers can vote once, even without a decoy. Players cannot vote for a decoy they helped write. Reveal when all eligible votes arrive or the voting timer expires.
+For other rounds, combine the original and one option per decoy group. The server sorts by comparison key in UTF-16 code unit order and assigns zero-based indices. Each browser randomizes the display order once per round and sends the selected server index. Everyone except the Prompt Giver and independent matchers can vote once, even without a decoy. Players cannot vote for a decoy they helped write. Reveal when all eligible votes arrive or the voting timer expires.
 
 ### Step 5 — Reveal and scoring
 
@@ -70,7 +70,7 @@ In voting rounds, each author also gets the votes for their decoy divided by its
 
 Under `/api/games/:gameId/rounds/:id`, POST to `prompt` or `decoy` with a JSON `prompt`, or to `vote` with a zero-based `promptIndex`. The session cookie identifies the player. The server uses the authenticated player ID for submissions and recovery. Keep the cookie when reconnecting. These responses and GET `me` privately return the player's accepted `prompt` (original or decoy), independent `match` text, `matched` flag and `vote` index. Missing values are null.
 
-Public round snapshots and WebSocket updates share the same projection. During voting, `ballot` contains only ordered index and text pairs. At reveal, `options` includes authors in ballot order if voting occurred. The original belongs to the active player. The seed stays private.
+Public round snapshots and WebSocket updates share the same projection. During voting, `ballot` contains only ordered index and text pairs. At reveal, `options` includes authors in ballot order if voting occurred. The original belongs to the active player.
 
 ---
 

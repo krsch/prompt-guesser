@@ -4,6 +4,7 @@ import type { PublishedEvent } from "../../src/adapters/WebSocketBus.js";
 import type { EventBus } from "../../src/app.js";
 import {
   BroadcastReactor,
+  PhaseSchedulerReactor,
   GameService,
   InMemoryGameStore,
   createGameConfig,
@@ -118,7 +119,7 @@ export function createTestContext(): BackendTestContext {
   };
   const service = new GameService({
     store: gameStore,
-    reactors: [new BroadcastReactor()],
+    reactors: [new BroadcastReactor(), new PhaseSchedulerReactor()],
     reactorContext: { bus, scheduler, logger },
   });
   void gameStore.createGame(initialState);

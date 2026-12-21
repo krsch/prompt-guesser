@@ -63,7 +63,6 @@ export async function startServer(): Promise<void> {
     defaultConfig: config,
     logger,
     service,
-    scheduler,
     sessionStore,
   });
 

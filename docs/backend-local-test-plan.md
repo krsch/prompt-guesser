@@ -187,7 +187,7 @@ Use **fake adapters** (no real OpenAI, no setTimeout):
   - Assert:
     - `status` is `201` with `Location` header.
     - Body includes `currentRound` with the current lobby roster and `phase: "prompt"`.
-    - `FakeScheduler.scheduleTimeout` called with `phase: "prompt"` and configured delay.
+    - `PhaseSchedulerReactor` calls `FakeScheduler.scheduleTimeout` exactly once with `phase: "prompt"` and configured delay.
     - `FakeBus` receives a visible-state update.
 
 - ✅ **Bad input / missing game** (optional)

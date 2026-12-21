@@ -18,7 +18,6 @@ function buildApp(testContext: BackendTestContext, port = 9999): Hono {
     logger: testContext.logger,
     defaultConfig: testContext.config,
     service: testContext.service,
-    scheduler: testContext.scheduler,
     sessionStore: testContext.sessionStore,
   });
 }
@@ -78,7 +77,9 @@ describe("backend-local HTTP routes", () => {
       "bob",
       "carol",
     ]);
+    expect(testContext.scheduler.scheduled).toHaveLength(1);
     expect(testContext.scheduler.scheduled[0]).toMatchObject({
+      gameId: testContext.gameId,
       roundId: visible.currentRound?.id,
       phase: "prompt",
       delayMs: testContext.config.promptDurationMs,

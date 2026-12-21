@@ -13,6 +13,7 @@ export class StartNextRound implements GameCommand {
   readonly type = "StartNextRound";
 
   constructor(
+    private readonly actor: PlayerId,
     private readonly roundId: RoundId,
     private readonly activePlayer: PlayerId,
     private readonly seed: number,
@@ -20,6 +21,11 @@ export class StartNextRound implements GameCommand {
   ) {}
 
   apply(state: GameState): CommandResult {
+    if (state.lobby.host !== this.actor)
+      return {
+        kind: "rejected",
+        error: new CommandError("Only the host may perform this action"),
+      };
     const currentRound = state.currentRound?.state;
     if (
       currentRound &&

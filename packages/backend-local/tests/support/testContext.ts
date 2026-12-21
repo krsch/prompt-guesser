@@ -109,6 +109,7 @@ export function createTestContext(): BackendTestContext {
   const gameId = "game-1" as GameId;
   const initialState = {
     id: gameId,
+    players: { host: { id: "host", name: "Host" } },
     lobby: {
       host: "host",
       players: ["host"],

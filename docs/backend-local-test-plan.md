@@ -183,15 +183,15 @@ Use **fake adapters** (no real OpenAI, no setTimeout):
 **Test cases:**
 
 - ✅ **Happy path**
-  - Act: `POST /api/games/:id/rounds/start` with `{ players: [...], activePlayer }`.
+  - Act: `POST /api/games/:id/rounds/start` as the authenticated host with `{ activePlayer }` after guests join.
   - Assert:
     - `status` is `201` with `Location` header.
-    - Body includes `currentRound` with players merged with host and `phase: "prompt"`.
+    - Body includes `currentRound` with the current lobby roster and `phase: "prompt"`.
     - `FakeScheduler.scheduleTimeout` called with `phase: "prompt"` and configured delay.
     - `FakeBus` receives a visible-state update.
 
 - ✅ **Bad input / missing game** (optional)
-  - Missing/empty players → 400
+  - Fewer than three joined players → 400
   - Nonexistent game → 404
   - Check for meaningful error and 4xx status.
 

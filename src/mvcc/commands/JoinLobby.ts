@@ -1,26 +1,30 @@
-import { InvalidRequestError } from "../errors.js";
-import type { CommandResult, GameCommand, GameState, PlayerId } from "../types.js";
+import { CommandError } from "../errors.js";
+import type { CommandResult, GameCommand, GameState, Player } from "../types.js";
 
 export class JoinLobby implements GameCommand {
   readonly type = "JoinLobby";
 
-  constructor(private readonly playerId: PlayerId) {}
+  constructor(private readonly player: Player) {}
 
   apply(state: GameState): CommandResult {
-    if (!this.playerId) {
-      return { kind: "rejected", error: new InvalidRequestError("playerId is required") };
+    if (!this.player.id) {
+      return { kind: "rejected", error: new CommandError("playerId is required") };
     }
 
     const players = state.lobby.players;
-    if (players.includes(this.playerId)) {
+    if (players.includes(this.player.id)) {
       return { kind: "ok", state };
     }
 
+    if (players.some((id) => state.players[id]?.name === this.player.name)) {
+      return { kind: "rejected", error: new CommandError("Display name already in use") };
+    }
     const nextState: GameState = {
       ...state,
+      players: { ...state.players, [this.player.id]: this.player },
       lobby: {
         ...state.lobby,
-        players: [...players, this.playerId],
+        players: [...players, this.player.id],
       },
     };
 

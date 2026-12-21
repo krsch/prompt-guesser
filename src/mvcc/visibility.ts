@@ -13,6 +13,7 @@ export interface VisibleRoundState {
 }
 
 export interface VisibleGameState {
+  readonly players: GameState["players"];
   readonly id: GameState["id"];
   readonly lobby: GameState["lobby"];
   readonly currentRound?: {
@@ -25,6 +26,7 @@ export function projectVisibleState(state: GameState): VisibleGameState {
   const base: VisibleGameState = {
     id: state.id,
     lobby: state.lobby,
+    players: state.players,
   };
 
   if (!state.currentRound) return base;

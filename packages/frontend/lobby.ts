@@ -1,11 +1,4 @@
-import {
-  api,
-  copyRoomCode,
-  ensureSession,
-  loadSession,
-  setRoomCode,
-  storedName,
-} from "./shared.js";
+import { api, copyRoomCode, loadSession, setRoomCode } from "./shared.js";
 
 declare global {
   interface Window {
@@ -19,7 +12,7 @@ const statusLine = document.getElementById("status-line");
 const nameInput = document.getElementById("display-name") as HTMLInputElement;
 const roomInput = document.getElementById("room-code-input") as HTMLInputElement;
 
-nameInput.value = storedName();
+nameInput.readOnly = true;
 
 void init();
 
@@ -29,6 +22,7 @@ async function init(): Promise<void> {
     redirectToLogin();
     return;
   }
+  nameInput.value = session.name;
   setRoomCode("—");
 }
 
@@ -42,18 +36,9 @@ window.hostRoom = hostRoom;
 window.copyLastRoomCode = copyLastRoomCode;
 
 async function hostRoom(): Promise<void> {
-  const name = nameInput.value.trim();
-  if (!name) {
-    setStatus("Add your display name first.");
-    nameInput.focus();
-    return;
-  }
-
   try {
-    await ensureSession(name);
     const game = await api("/games", {
       method: "POST",
-      body: JSON.stringify({ host: name }),
     });
     setRoomCode(game.id);
     setStatus(`Created game ${game.id}. Redirecting…`);
@@ -64,18 +49,15 @@ async function hostRoom(): Promise<void> {
 }
 
 async function joinExisting(): Promise<void> {
-  const name = nameInput.value.trim();
   const code = roomInput.value.trim();
-  if (!name || !code) {
-    setStatus("Enter both a name and room code.");
+  if (!code) {
+    setStatus("Enter a room code.");
     return;
   }
 
   try {
-    await ensureSession(name);
     await api(`/games/${encodeURIComponent(code)}/lobby/join`, {
       method: "POST",
-      body: JSON.stringify({ playerId: name }),
     });
     setRoomCode(code);
     setStatus(`Joined ${code}. Redirecting…`);

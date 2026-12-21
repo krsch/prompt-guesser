@@ -29,7 +29,13 @@ export interface RoundState {
   readonly shuffleOrder?: readonly number[];
 }
 
+export interface Player {
+  readonly id: PlayerId;
+  readonly name: string;
+}
+
 export interface GameState {
+  readonly players: Readonly<Record<PlayerId, Player>>;
   readonly id: GameId;
   readonly lobby: LobbyState;
   readonly currentRound?: {

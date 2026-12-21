@@ -8,6 +8,7 @@ export type {
   GameId,
   GameState,
   PlayerId,
+  Player,
   RoundId,
   TimePoint,
 } from "@prompt-guesser/core/mvcc/types.js";
@@ -17,7 +18,6 @@ export { BroadcastReactor } from "@prompt-guesser/core/mvcc/reactors/BroadcastRe
 export { PhaseSchedulerReactor } from "@prompt-guesser/core/mvcc/reactors/PhaseSchedulerReactor.js";
 export { ImageGenerationReactor } from "@prompt-guesser/core/mvcc/reactors/ImageGenerationReactor.js";
 export { SetRoundImage } from "@prompt-guesser/core/mvcc/commands/SetRoundImage.js";
-export { SetLobbyPlayers } from "@prompt-guesser/core/mvcc/commands/SetLobbyPlayers.js";
 export { JoinLobby } from "@prompt-guesser/core/mvcc/commands/JoinLobby.js";
 export { LeaveLobby } from "@prompt-guesser/core/mvcc/commands/LeaveLobby.js";
 export { KickLobbyPlayer } from "@prompt-guesser/core/mvcc/commands/KickLobbyPlayer.js";

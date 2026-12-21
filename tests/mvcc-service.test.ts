@@ -105,6 +105,7 @@ function makeInitialState(gameId: GameId): GameState {
     phase: "prompt" as const,
     seed: 1,
     startedAt: 1,
+    decoyOrder: [],
   };
   return {
     id: gameId,

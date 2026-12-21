@@ -77,6 +77,7 @@ function makeGameState({
     phase: "prompt",
     seed: 1,
     startedAt: 1,
+    decoyOrder: [],
     ...(prompts !== undefined ? { prompts } : {}),
     ...(imageUrl !== undefined ? { imageUrl } : {}),
   };

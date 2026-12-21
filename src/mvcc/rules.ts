@@ -47,19 +47,10 @@ export interface Option {
   readonly authors: readonly PlayerId[];
 }
 
-// Explicit acceptance order also handles numeric player IDs.
-export function decoyAuthors(round: RoundState): readonly PlayerId[] {
-  return (
-    round.decoyOrder ??
-    guessers(round).filter((id) => typeof round.prompts?.[id] === "string")
-  );
-}
-
 export function options(round: RoundState): readonly Option[] {
   const prompts = round.prompts ?? {};
-  const order = decoyAuthors(round);
   const groups = new Map<string, Option>();
-  for (const id of [round.activePlayer, ...order]) {
+  for (const id of [round.activePlayer, ...round.decoyOrder]) {
     const text = prompts[id];
     if (text === undefined) continue;
     const key = comparisonKey(text);
@@ -116,6 +107,18 @@ export function assertValidRoundState(state: RoundState): void {
     fail("missing or invalid seed");
 
   if (state.phase === "failed") return;
+
+  const authors = new Set(state.decoyOrder);
+  const submitted = guessers(state).filter(
+    (id) => typeof state.prompts?.[id] === "string",
+  );
+  if (
+    !Array.isArray(state.decoyOrder) ||
+    authors.size !== state.decoyOrder.length ||
+    authors.size !== submitted.length ||
+    submitted.some((id) => !authors.has(id))
+  )
+    fail("decoy order must contain each submitted decoy author exactly once");
 
   if (state.phase === "finished" || state.phase === "scoring") {
     const votes = ensureDefined(state.votes, "missing votes");

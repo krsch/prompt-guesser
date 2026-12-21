@@ -25,7 +25,7 @@ export interface RoundState {
   readonly imageUrl?: string;
   readonly prompts?: Record<PlayerId, string>;
   readonly matches?: Record<PlayerId, string>;
-  readonly decoyOrder?: readonly PlayerId[];
+  readonly decoyOrder: readonly PlayerId[];
   readonly votes?: Record<PlayerId, number>;
   readonly scores?: Record<PlayerId, number>;
   readonly shuffleOrder?: readonly number[];

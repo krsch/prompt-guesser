@@ -1,5 +1,5 @@
 import { CommandError } from "../errors.js";
-import { comparisonKey, decoyAuthors, guessers, matched } from "../rules.js";
+import { comparisonKey, matched } from "../rules.js";
 import { resolveSubmissions } from "../scoring.js";
 import type {
   CommandResult,
@@ -65,13 +65,12 @@ export class SubmitDecoy implements GameCommand {
       : {
           ...round,
           prompts: { ...prompts, [this.playerId]: this.prompt },
-          decoyOrder: [...decoyAuthors(round), this.playerId],
+          decoyOrder: [...round.decoyOrder, this.playerId],
         };
-    const nextRound = guessers(updated).every(
-      (id) => typeof updated.prompts?.[id] === "string",
-    )
-      ? resolveSubmissions(updated)
-      : updated;
+    const nextRound =
+      updated.decoyOrder.length === updated.players.length - 1
+        ? resolveSubmissions(updated)
+        : updated;
 
     const nextState: GameState = {
       ...state,

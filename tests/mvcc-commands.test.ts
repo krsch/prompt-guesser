@@ -37,6 +37,7 @@ describe("StartNextRound (pure)", () => {
 
     expectValidState(res.state);
     expect(res.state.currentRound?.id).toBe("round-2");
+    expect(res.state.currentRound?.state.decoyOrder).toEqual([]);
     expect(res.state.currentRound?.state.phase).toBe("prompt");
     expect(res.state.currentRound?.state.prompts).toEqual({});
     expect(res.state.currentRound?.state.activePlayer).toBe("p2");
@@ -134,6 +135,7 @@ describe("SubmitDecoy (pure)", () => {
     const round = makeRoundState({
       phase: "guessing",
       prompts: { p1: "real", p2: "decoy" },
+      decoyOrder: ["p2"],
       imageUrl: "https://example.com/img",
     });
     const state = makeGameState({ currentRound: { id: round.id, state: round } });
@@ -175,6 +177,7 @@ describe("SubmitVote (pure)", () => {
         prompts,
         imageUrl: "https://example.com/img",
       }),
+      decoyOrder: ["p2", "p3"],
       shuffleOrder: [0, 1, 2],
       votes: { p2: 0 },
     };
@@ -193,6 +196,7 @@ describe("SubmitVote (pure)", () => {
         prompts,
         imageUrl: "https://example.com/img",
       }),
+      decoyOrder: ["p2", "p3"],
       shuffleOrder: [0, 1, 2],
       votes: {},
     };
@@ -236,6 +240,7 @@ describe("PhaseTimeout (pure)", () => {
         prompts: { p1: "real", p2: "d2", p3: "d3" },
         imageUrl: "https://example.com/img",
       }),
+      decoyOrder: ["p2", "p3"],
       shuffleOrder: [0, 1, 2],
       votes: { p2: 0 },
     };
@@ -259,6 +264,7 @@ function makeRoundState(overrides: Partial<RoundState> = {}): RoundState {
     phase: "prompt",
     seed: 1,
     startedAt: 1,
+    decoyOrder: [],
     prompts: {},
     votes: {},
     scores: {},
@@ -336,6 +342,12 @@ describe("round rules", () => {
     expect(submit(match, "p2", "real")).toBe(match);
     const first = submit(match, "p3", "Fake!");
     const shared = submit(first, "p2", "fake");
+    expect(shared.decoyOrder).toEqual(["p3", "p2"]);
+    for (const decoyOrder of [["p3"], ["p3", "p3"], ["p3", "p4"]]) {
+      expect(() => assertValidGameState(game({ ...shared, decoyOrder }))).toThrow(
+        /decoy order/,
+      );
+    }
     expect(submit(shared, "p2", "real")).toBe(shared);
     expect(submit(shared, "p2", "fake")).toBe(shared);
     expect(new SubmitDecoy(shared.id, "p2", "different").apply(game(shared)).kind).toBe(
@@ -422,6 +434,7 @@ describe("round rules", () => {
       phase: "voting",
       imageUrl: "https://example.org/i",
       prompts: { p1: "real", p2: "two", p3: "three" },
+      decoyOrder: ["p2", "p3"],
       shuffleOrder: [0, 1, 2],
       votes,
     });

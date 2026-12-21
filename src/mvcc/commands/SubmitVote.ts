@@ -1,4 +1,4 @@
-import { CommandError, StateFailureError } from "../errors.js";
+import { CommandError } from "../errors.js";
 import { ballot, guessers, matched } from "../rules.js";
 import { finishVoting } from "../scoring.js";
 import type {
@@ -31,14 +31,6 @@ export class SubmitVote implements GameCommand {
       return { kind: "rejected", error: new CommandError("Not in voting phase") };
     }
 
-    if (!round.shuffleOrder || round.shuffleOrder.length === 0) {
-      return {
-        kind: "failedRound",
-        state,
-        error: new StateFailureError("Shuffle order missing in voting phase"),
-      };
-    }
-
     if (!round.players.includes(this.playerId)) {
       return { kind: "rejected", error: new CommandError("Player not in round") };
     }
@@ -47,18 +39,12 @@ export class SubmitVote implements GameCommand {
       return { kind: "rejected", error: new CommandError("Active player cannot vote") };
     }
 
-    if (
-      !Number.isInteger(this.promptIndex) ||
-      this.promptIndex < 0 ||
-      this.promptIndex >= round.shuffleOrder.length
-    ) {
+    const choice = ballot(round)[this.promptIndex];
+    if (!Number.isInteger(this.promptIndex) || !choice) {
       return { kind: "rejected", error: new CommandError("Invalid vote index") };
     }
 
-    if (
-      matched(round, this.playerId) ||
-      ballot(round)[this.promptIndex]?.authors.includes(this.playerId)
-    )
+    if (matched(round, this.playerId) || choice.authors.includes(this.playerId))
       return { kind: "rejected", error: new CommandError("Ineligible vote") };
     const votes = round.votes;
     const existing = votes[this.playerId];

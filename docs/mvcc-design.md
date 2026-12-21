@@ -50,7 +50,7 @@ This document summarizes the current MVCC-based game architecture so future desi
 - Any validation failure (before or after a command) is treated as an internal failure:
   - The current round’s phase is set to `"failed"` if present.
   - A `StateFailureError` is returned as `failedRound`, reactors run, and the error is thrown to callers.
-- Commands can still emit `failedRound` directly (e.g., `SubmitVote` missing shuffle order) to encode internal consistency issues.
+- Commands can still emit `failedRound` directly to encode internal consistency issues.
 
 ## Error mapping to HTTP (backend-local)
 

@@ -13,8 +13,8 @@ describe("ImageGenerationReactor", () => {
     const imageGenerator = makeGenerator();
     const reactor = new ImageGenerationReactor(imageGenerator);
 
-    const before = makeGameState({ prompts: {}, imageUrl: undefined });
-    const after = makeGameState({ prompts: { p1: "prompt" }, imageUrl: undefined });
+    const before = makeGameState({ originalPrompt: undefined, imageUrl: undefined });
+    const after = makeGameState({ originalPrompt: "prompt", imageUrl: undefined });
 
     const ctx = makeCtx();
 
@@ -28,8 +28,8 @@ describe("ImageGenerationReactor", () => {
     const imageGenerator = makeGenerator();
     const reactor = new ImageGenerationReactor(imageGenerator);
 
-    const before = makeGameState({ prompts: { p1: "prompt" }, imageUrl: "existing" });
-    const after = makeGameState({ prompts: { p1: "prompt" }, imageUrl: "existing" });
+    const before = makeGameState({ originalPrompt: "prompt", imageUrl: "existing" });
+    const after = makeGameState({ originalPrompt: "prompt", imageUrl: "existing" });
     const ctx = makeCtx();
 
     await reactor.handle({ before, after }, ctx, "ok");
@@ -42,8 +42,8 @@ describe("ImageGenerationReactor", () => {
     const imageGenerator = makeGenerator();
     const reactor = new ImageGenerationReactor(imageGenerator);
 
-    const before = makeGameState({ prompts: { p1: "prompt" }, imageUrl: undefined });
-    const after = makeGameState({ prompts: { p1: "prompt" }, imageUrl: undefined });
+    const before = makeGameState({ originalPrompt: "prompt", imageUrl: undefined });
+    const after = makeGameState({ originalPrompt: "prompt", imageUrl: undefined });
     const ctx = makeCtx();
 
     await reactor.handle({ before, after }, ctx, "ok");
@@ -63,10 +63,10 @@ function makeCtx(): GameReactorContext {
 }
 
 function makeGameState({
-  prompts,
+  originalPrompt,
   imageUrl,
 }: {
-  prompts: Record<string, string>;
+  originalPrompt: string | undefined;
   imageUrl: string | undefined;
 }): GameState {
   const config = createGameConfig();
@@ -75,11 +75,10 @@ function makeGameState({
     players: ["p1", "p2"],
     activePlayer: "p1",
     phase: "prompt",
-    seed: 1,
     startedAt: 1,
-    decoyOrder: [],
+    decoys: [],
     matches: {},
-    prompts,
+    ...(originalPrompt === undefined ? {} : { originalPrompt }),
     votes: {},
     ...(imageUrl !== undefined ? { imageUrl } : {}),
   };
@@ -102,8 +101,8 @@ function makeGenerator(): ImageGenerator {
 }
 
 it("skips the prompt phase with zero scores on image failure", async () => {
-  const before = makeGameState({ prompts: {}, imageUrl: undefined });
-  const after = makeGameState({ prompts: { p1: "prompt" }, imageUrl: undefined });
+  const before = makeGameState({ originalPrompt: undefined, imageUrl: undefined });
+  const after = makeGameState({ originalPrompt: "prompt", imageUrl: undefined });
   const ctx = makeCtx();
   const reactor = new ImageGenerationReactor({
     generate: async (): Promise<string> => {

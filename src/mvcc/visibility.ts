@@ -1,4 +1,4 @@
-import { ballot, matched, options, type Option } from "./rules.js";
+import { ballot, matched, type Option } from "./rules.js";
 import type { GameState, PlayerId, RoundState } from "./types.js";
 
 export interface VisibleRoundState {
@@ -10,10 +10,9 @@ export interface VisibleRoundState {
   readonly ballot?: readonly { readonly index: number; readonly text: string }[];
   readonly options?: readonly Option[];
   readonly matches?: RoundState["matches"];
-  readonly prompts?: RoundState["prompts"];
+  readonly prompts?: Record<PlayerId, string>;
   readonly votes?: RoundState["votes"];
   readonly scores?: RoundState["scores"];
-  readonly shuffleOrder?: RoundState["shuffleOrder"];
 }
 
 export interface VisibleGameState {
@@ -45,18 +44,22 @@ export function projectVisibleState(state: GameState): VisibleGameState {
 }
 
 function projectVisibleRound(round: RoundState): VisibleRoundState {
-  const { id, players, activePlayer, phase, imageUrl, scores, shuffleOrder } = round;
+  const { id, players, activePlayer, phase, imageUrl, scores } = round;
 
   const base = { id, players, activePlayer, phase, imageUrl };
   if (phase === "finished")
     return {
       ...base,
-      prompts: round.prompts,
+      prompts: Object.fromEntries([
+        ...round.decoys.map(({ author, text }) => [author, text]),
+        ...(round.originalPrompt === undefined
+          ? []
+          : [[activePlayer, round.originalPrompt]]),
+      ]),
       matches: round.matches,
       votes: round.votes,
       scores,
-      shuffleOrder,
-      options: shuffleOrder ? ballot(round) : options(round),
+      options: ballot(round),
     };
   if (phase === "voting")
     return { ...base, ballot: ballot(round).map(({ text }, index) => ({ text, index })) };
@@ -73,7 +76,10 @@ export function privateRound(
   readonly vote: number | null;
 } {
   return {
-    prompt: round.prompts[id] ?? null,
+    prompt:
+      (id === round.activePlayer
+        ? round.originalPrompt
+        : round.decoys.find((d) => d.author === id)?.text) ?? null,
     match: round.matches[id] ?? null,
     matched: matched(round, id),
     vote: round.votes[id] ?? null,

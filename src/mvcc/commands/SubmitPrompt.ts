@@ -27,10 +27,7 @@ export class SubmitPrompt implements GameCommand {
 
     if (!comparisonKey(this.prompt))
       return { kind: "rejected", error: new CommandError("Empty prompt") };
-    if (
-      round.activePlayer === this.playerId &&
-      round.prompts[this.playerId] === this.prompt
-    )
+    if (round.activePlayer === this.playerId && round.originalPrompt === this.prompt)
       return { kind: "ok", state };
     if (round.phase !== "prompt") {
       return {
@@ -46,8 +43,7 @@ export class SubmitPrompt implements GameCommand {
       };
     }
 
-    const prompts = round.prompts;
-    if (typeof prompts[this.playerId] === "string") {
+    if (round.originalPrompt !== undefined) {
       return {
         kind: "rejected",
         error: new CommandError("Prompt already submitted with different content"),
@@ -56,7 +52,7 @@ export class SubmitPrompt implements GameCommand {
 
     const nextRound = {
       ...round,
-      prompts: { ...prompts, [this.playerId]: this.prompt },
+      originalPrompt: this.prompt,
     };
 
     const nextState: GameState = {

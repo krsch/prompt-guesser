@@ -292,14 +292,11 @@ function makeRoundState(overrides: Partial<RoundState> = {}): RoundState {
     players: ["p1", "p2"],
     activePlayer: "p1",
     phase: "prompt",
-    seed: 1,
     startedAt: 1,
-    decoyOrder: [],
+    decoys: [],
     matches: {},
-    prompts: {},
     votes: {},
     scores: {},
-    shuffleOrder: [],
   };
 
   return { ...base, ...overrides };

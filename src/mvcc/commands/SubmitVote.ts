@@ -1,12 +1,12 @@
 import { CommandError, StateFailureError } from "../errors.js";
-import { computeVoteScores } from "../scoring.js";
+import { ballot, guessers, matched } from "../rules.js";
+import { finishVoting } from "../scoring.js";
 import type {
   CommandResult,
   GameCommand,
   GameState,
   PlayerId,
   RoundId,
-  RoundState,
 } from "../types.js";
 
 export class SubmitVote implements GameCommand {
@@ -26,6 +26,7 @@ export class SubmitVote implements GameCommand {
 
     const round = currentRound.state;
 
+    if (round.votes[this.playerId] === this.promptIndex) return { kind: "ok", state };
     if (round.phase !== "voting") {
       return { kind: "rejected", error: new CommandError("Not in voting phase") };
     }
@@ -46,14 +47,22 @@ export class SubmitVote implements GameCommand {
       return { kind: "rejected", error: new CommandError("Active player cannot vote") };
     }
 
-    if (this.promptIndex < 0 || this.promptIndex >= round.shuffleOrder.length) {
+    if (
+      !Number.isInteger(this.promptIndex) ||
+      this.promptIndex < 0 ||
+      this.promptIndex >= round.shuffleOrder.length
+    ) {
       return { kind: "rejected", error: new CommandError("Invalid vote index") };
     }
 
-    const votes = round.votes ?? {};
+    if (
+      matched(round, this.playerId) ||
+      ballot(round)[this.promptIndex]?.authors.includes(this.playerId)
+    )
+      return { kind: "rejected", error: new CommandError("Ineligible vote") };
+    const votes = round.votes;
     const existing = votes[this.playerId];
-    if (existing !== undefined) {
-      if (existing === this.promptIndex) return { kind: "ok", state };
+    if (typeof existing === "number") {
       return {
         kind: "rejected",
         error: new CommandError("Vote already submitted with different value"),
@@ -61,38 +70,20 @@ export class SubmitVote implements GameCommand {
     }
 
     const updatedVotes = { ...votes, [this.playerId]: this.promptIndex };
-    const eligibleVoters = round.players.length - 1;
-
-    if (Object.keys(updatedVotes).length < eligibleVoters) {
-      const nextRound: RoundState = { ...round, votes: updatedVotes };
-      return {
-        kind: "ok",
-        state: {
-          ...state,
-          currentRound: { ...currentRound, state: nextRound },
+    const updated = { ...round, votes: updatedVotes };
+    const complete = guessers(round).every(
+      (id) =>
+        matched(round, id) || Object.prototype.hasOwnProperty.call(updatedVotes, id),
+    );
+    return {
+      kind: "ok",
+      state: {
+        ...state,
+        currentRound: {
+          ...currentRound,
+          state: complete ? finishVoting(updated) : updated,
         },
-      };
-    }
-
-    const finishedRound = this.#finalize(round, updatedVotes);
-
-    const nextState: GameState = {
-      ...state,
-      currentRound: { ...currentRound, state: finishedRound },
+      },
     };
-
-    return { kind: "ok", state: nextState };
-  }
-
-  #finalize(round: RoundState, votes: Record<PlayerId, number>): RoundState {
-    const scores = computeVoteScores(round, votes);
-    const finished: RoundState = {
-      ...round,
-      votes,
-      scores,
-      phase: "finished",
-    };
-
-    return finished;
   }
 }

@@ -1,5 +1,6 @@
 import { CommandError } from "../errors.js";
-import { generateShuffle } from "../rules.js";
+import { comparisonKey, matched } from "../rules.js";
+import { resolveSubmissions } from "../scoring.js";
 import type {
   CommandResult,
   GameCommand,
@@ -26,6 +27,16 @@ export class SubmitDecoy implements GameCommand {
 
     const round = currentRound.state;
 
+    const key = comparisonKey(this.prompt);
+    if (!key) return { kind: "rejected", error: new CommandError("Empty prompt") };
+    const prompts = round.prompts;
+    const correct = key === comparisonKey(prompts[round.activePlayer] ?? "");
+    if (
+      this.playerId !== round.activePlayer &&
+      ((correct && matched(round, this.playerId)) ||
+        prompts[this.playerId] === this.prompt)
+    )
+      return { kind: "ok", state };
     if (round.phase !== "guessing") {
       return {
         kind: "rejected",
@@ -44,32 +55,22 @@ export class SubmitDecoy implements GameCommand {
       };
     }
 
-    const prompts = round.prompts ?? {};
-    const existing = prompts[this.playerId];
-    if (existing !== undefined) {
-      if (existing === this.prompt) return { kind: "ok", state };
+    if (Object.prototype.hasOwnProperty.call(prompts, this.playerId))
       return {
         kind: "rejected",
         error: new CommandError("Prompt already submitted with different content"),
       };
-    }
-
-    const withPrompt: RoundState = {
-      ...round,
-      prompts: { ...prompts, [this.playerId]: this.prompt },
-    };
-
-    const totalSubmitted = Object.keys(withPrompt.prompts ?? {}).length;
-    const needsVoting = totalSubmitted >= withPrompt.players.length;
-
-    const nextRound: RoundState = needsVoting
-      ? {
-          ...withPrompt,
-          phase: "voting",
-          shuffleOrder: generateShuffle(withPrompt),
-          votes: {},
-        }
-      : withPrompt;
+    const updated: RoundState = correct
+      ? { ...round, matches: { ...round.matches, [this.playerId]: this.prompt } }
+      : {
+          ...round,
+          prompts: { ...prompts, [this.playerId]: this.prompt },
+          decoyOrder: [...round.decoyOrder, this.playerId],
+        };
+    const nextRound =
+      updated.decoyOrder.length === updated.players.length - 1
+        ? resolveSubmissions(updated)
+        : updated;
 
     const nextState: GameState = {
       ...state,

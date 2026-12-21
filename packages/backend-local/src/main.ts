@@ -177,9 +177,8 @@ function createImageGeneratorOrStub(
 
   logger.warn("OPENAI_API_KEY missing; falling back to placeholder image generator");
   return {
-    async generate(prompt: string): Promise<string> {
-      const encoded = encodeURIComponent(prompt);
-      return `https://dummyimage.com/1024x1024/1f2937/ffffff&text=${encoded}`;
+    async generate(): Promise<string> {
+      return "https://dummyimage.com/1024x1024/1f2937/ffffff&text=placeholder";
     },
   };
 }

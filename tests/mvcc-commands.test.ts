@@ -8,6 +8,7 @@ import { SubmitDecoy } from "../src/mvcc/commands/SubmitDecoy.js";
 import { SubmitPrompt } from "../src/mvcc/commands/SubmitPrompt.js";
 import { SubmitVote } from "../src/mvcc/commands/SubmitVote.js";
 import { CommandError } from "../src/mvcc/errors.js";
+import { comparisonKey, ballot } from "../src/mvcc/rules.js";
 import type { GameState, PlayerId, RoundState } from "../src/mvcc/types.js";
 import { assertValidGameState } from "../src/mvcc/validators.js";
 
@@ -36,11 +37,30 @@ describe("StartNextRound (pure)", () => {
 
     expectValidState(res.state);
     expect(res.state.currentRound?.id).toBe("round-2");
-    expect(res.state.currentRound?.state.phase).toBe("prompt");
-    expect(res.state.currentRound?.state.prompts).toEqual({});
-    expect(res.state.currentRound?.state.activePlayer).toBe("p2");
+    const round = res.state.currentRound?.state;
+    expect(round?.phase).toBe("prompt");
+    expect(round?.activePlayer).toBe("p2");
+    expect(round?.decoyOrder).toEqual([]);
+    expect(round?.prompts).toEqual({});
+    expect(round?.matches).toEqual({});
+    expect(round?.votes).toEqual({});
   });
 });
+
+it.each(["prompts", "matches", "votes", "decoyOrder"] as const)(
+  "rejects a round missing %s",
+  (key) => {
+    const round = makeRoundState();
+    const incomplete = Object.fromEntries(
+      Object.entries(round).filter(([field]) => field !== key),
+    ) as unknown as RoundState;
+    expect(() =>
+      assertValidGameState(
+        makeGameState({ currentRound: { id: round.id, state: incomplete } }),
+      ),
+    ).toThrow("invalid or missing " + key);
+  },
+);
 
 describe("SubmitPrompt (pure)", () => {
   it("rejects submission from non-active player", () => {
@@ -133,6 +153,7 @@ describe("SubmitDecoy (pure)", () => {
     const round = makeRoundState({
       phase: "guessing",
       prompts: { p1: "real", p2: "decoy" },
+      decoyOrder: ["p2"],
       imageUrl: "https://example.com/img",
     });
     const state = makeGameState({ currentRound: { id: round.id, state: round } });
@@ -174,6 +195,7 @@ describe("SubmitVote (pure)", () => {
         prompts,
         imageUrl: "https://example.com/img",
       }),
+      decoyOrder: ["p2", "p3"],
       shuffleOrder: [0, 1, 2],
       votes: { p2: 0 },
     };
@@ -192,6 +214,7 @@ describe("SubmitVote (pure)", () => {
         prompts,
         imageUrl: "https://example.com/img",
       }),
+      decoyOrder: ["p2", "p3"],
       shuffleOrder: [0, 1, 2],
       votes: {},
     };
@@ -224,7 +247,7 @@ describe("PhaseTimeout (pure)", () => {
     const finished = res.state.currentRound?.state;
     expect(finished?.phase).toBe("finished");
     expect(finished?.scores).toEqual({ p1: 0, p2: 0, p3: 0 });
-    expect(finished?.prompts?.[round.activePlayer]).toBe("[prompt timed out]");
+    expect(finished?.prompts[round.activePlayer]).toBe("[prompt timed out]");
     expect(finished?.imageUrl).toMatch(/^https?:\/\//);
   });
 
@@ -235,6 +258,7 @@ describe("PhaseTimeout (pure)", () => {
         prompts: { p1: "real", p2: "d2", p3: "d3" },
         imageUrl: "https://example.com/img",
       }),
+      decoyOrder: ["p2", "p3"],
       shuffleOrder: [0, 1, 2],
       votes: { p2: 0 },
     };
@@ -246,7 +270,7 @@ describe("PhaseTimeout (pure)", () => {
     expectValidState(res.state);
     const finished = res.state.currentRound?.state;
     expect(finished?.phase).toBe("finished");
-    expect(finished?.scores).toEqual({ p1: 0, p2: 5, p3: 0 });
+    expect(finished?.scores).toEqual({ p1: 3, p2: 3, p3: 0 });
   });
 });
 
@@ -258,6 +282,8 @@ function makeRoundState(overrides: Partial<RoundState> = {}): RoundState {
     phase: "prompt",
     seed: 1,
     startedAt: 1,
+    decoyOrder: [],
+    matches: {},
     prompts: {},
     votes: {},
     scores: {},
@@ -283,3 +309,154 @@ function makeGameState(overrides: Partial<GameState> = {}): GameState {
 function expectValidState(state: GameState): void {
   expect(() => assertValidGameState(state)).not.toThrow();
 }
+
+describe("round rules", () => {
+  function guessing(players = ["p1", "p2", "p3", "p4"]): RoundState {
+    return makeRoundState({
+      players,
+      phase: "guessing",
+      imageUrl: "https://example.org/image",
+      prompts: { p1: "Real!" },
+    });
+  }
+  function game(round: RoundState): GameState {
+    return makeGameState({ currentRound: { id: round.id, state: round } });
+  }
+  function apply(
+    round: RoundState,
+    command: SubmitDecoy | SubmitVote | PhaseTimeout,
+  ): RoundState {
+    const result = command.apply(game(round));
+    if (result.kind !== "ok") throw result.error;
+    expectValidState(result.state);
+    if (!result.state.currentRound) throw new Error("Round missing");
+    return result.state.currentRound.state;
+  }
+  function submit(round: RoundState, id: string, text: string): RoundState {
+    return apply(round, new SubmitDecoy(round.id, id, text));
+  }
+  function expire(round: RoundState): RoundState {
+    return apply(
+      round,
+      new PhaseTimeout(round.id, round.phase === "voting" ? "voting" : "guessing"),
+    );
+  }
+  it("uses full case folding, canonical composition, punctuation removal and whitespace", () => {
+    expect(comparisonKey("  Straße—CAFÉ,\t  ς！")).toBe(
+      comparisonKey("STRASSEcafe\u0301 σ"),
+    );
+    expect(comparisonKey("well-known")).toBe("wellknown");
+    expect(comparisonKey("A CAT,  wearing a hat!")).toBe("a cat wearing a hat");
+    expect(comparisonKey("a+b")).toBe("a+b");
+    const round = guessing();
+    expect(new SubmitDecoy(round.id, "p2", "… !").apply(game(round)).kind).toBe(
+      "rejected",
+    );
+    expect(
+      new SubmitPrompt(round.id, "p1", "… !").apply(game(makeRoundState())).kind,
+    ).toBe("rejected");
+  });
+  it("keeps first spelling and one credit through delayed retries and timeout", () => {
+    const match = submit(guessing(), "p2", "real");
+    expect(submit(match, "p2", "real")).toBe(match);
+    const first = submit(match, "p3", "Fake!");
+    const shared = submit(first, "p2", "fake");
+    expect(shared.decoyOrder).toEqual(["p3", "p2"]);
+    for (const decoyOrder of [["p3"], ["p3", "p3"], ["p3", "p4"]]) {
+      expect(() => assertValidGameState(game({ ...shared, decoyOrder }))).toThrow(
+        /decoy order/,
+      );
+    }
+    expect(submit(shared, "p2", "real")).toBe(shared);
+    expect(submit(shared, "p2", "fake")).toBe(shared);
+    expect(new SubmitDecoy(shared.id, "p2", "different").apply(game(shared)).kind).toBe(
+      "rejected",
+    );
+    expect(expire(shared)).toMatchObject({
+      phase: "finished",
+      votes: {},
+      scores: { p1: 3, p2: 4, p3: 1, p4: 0 },
+    });
+    const voting = submit(shared, "p4", "other");
+    const index = ballot(voting).findIndex((entry) => entry.text === "Fake!");
+    expect(ballot(voting)[index]?.authors).toEqual(["p3", "p2"]);
+    for (const id of ["p2", "p3"])
+      expect(new SubmitVote(voting.id, id, index).apply(game(voting)).kind).toBe(
+        "rejected",
+      );
+  });
+  it("skips voting for no decoys and preserves matches without a replacement", () => {
+    expect(expire(guessing())).toMatchObject({
+      phase: "finished",
+      scores: { p1: 3, p2: 0, p3: 0, p4: 0 },
+    });
+    expect(expire(submit(guessing(), "p2", "real")).scores).toEqual({
+      p1: 3,
+      p2: 3,
+      p3: 0,
+      p4: 0,
+    });
+    const shared = ["p2", "p3", "p4"].reduce(
+      (r, id) => submit(r, id, "same"),
+      guessing(),
+    );
+    expect(shared).toMatchObject({
+      phase: "finished",
+      scores: { p1: 3, p2: 1, p3: 1, p4: 1 },
+    });
+  });
+  it.each([0, 1, 3])(
+    "prioritizes independent unanimity with %i replacements",
+    (count) => {
+      const ids = ["p2", "p3", "p4"];
+      const matches = ids.reduce((r, id) => submit(r, id, "Real"), guessing());
+      const round = ids.slice(0, count).reduce((r, id) => submit(r, id, id), matches);
+      const result = count === 3 ? round : expire(round);
+      expect(result).toMatchObject({
+        phase: "finished",
+        votes: {},
+        scores: { p1: 0, p2: 2, p3: 2, p4: 2 },
+      });
+    },
+  );
+  it.each([1, 3])(
+    "rounds up %i shared votes for each author even without voting",
+    (count) => {
+      const round = guessing(["p1", "p2", "p3", "p4", "p5", "p6"]);
+      const matched = submit(round, "p2", "real");
+      const voting = expire(
+        submit(submit(submit(matched, "p3", "One"), "p2", "ONE"), "p4", "two"),
+      );
+      const index = ballot(voting).findIndex((entry) => entry.text === "One");
+      const voted = ["p4", "p5", "p6"]
+        .slice(0, count)
+        .reduce((r, id) => apply(r, new SubmitVote(r.id, id, index)), voting);
+      const bonus = count === 3 ? 2 : 1;
+      expect(expire(voted).scores).toEqual({
+        p1: 3,
+        p2: 3 + bonus,
+        p3: bonus,
+        p4: 0,
+        p5: 0,
+        p6: 0,
+      });
+    },
+  );
+  it.each([
+    [{ p2: 0, p3: 0 }, [0, 2, 2]],
+    [{ p2: 2, p3: 1 }, [0, 3, 3]],
+    [{ p2: 2 }, [3, 0, 1]],
+    [{ p3: 0 }, [3, 0, 3]],
+    [{}, [3, 0, 0]],
+  ] as const)("scores the full roster for %j", (votes, scores) => {
+    const round = makeRoundState({
+      phase: "voting",
+      imageUrl: "https://example.org/i",
+      prompts: { p1: "real", p2: "two", p3: "three" },
+      decoyOrder: ["p2", "p3"],
+      shuffleOrder: [0, 1, 2],
+      votes,
+    });
+    expect(Object.values(expire(round).scores ?? {})).toEqual(scores);
+  });
+});

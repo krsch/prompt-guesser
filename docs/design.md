@@ -40,36 +40,37 @@ Each round consists of five **steps**:
 - The system generates an image based on the submitted prompt.
 - Once complete, the image is shown to all players.
 
-### Step 3 — Decoy Prompt Submission
+### Step 3 — Decoy submission
 
-- Each **Guesser** writes their own **Decoy Prompt** — a fake prompt that could plausibly have created the shown image.
-- Submissions are secret.
-- If a player does not submit before the timer expires, their entry is skipped.
+Compare the original and each submission using Unicode NFC, full Unicode case folding, removal of all Unicode punctuation, then whitespace collapse and trimming. Reject empty keys. For example, “well-known” matches “wellknown”. Similar meanings alone never match.
 
-### Step 4 — Guessing Phase
+A match earns one correct guess, acknowledged privately. The guesser cannot vote, but can still submit one decoy before the same deadline. Their credit survives a timeout. Each guesser has one incorrect submission slot. Retries preserve the first accepted text and credit. Equal decoys share one option with all authors and the first accepted spelling. The original keeps its exact spelling.
 
-- The system shuffles together:
-  - the **Real Prompt**, and
-  - all submitted **Decoy Prompts**.
-- Each **Guesser** selects one prompt they believe to be the Real Prompt.
-- The **Prompt Giver** does not vote.
-- If a player fails to vote before the timer expires, their vote is ignored.
+### Step 4 — Voting
 
-### Step 5 — Reveal and Scoring
+When everyone has supplied a decoy or time runs out, check for unanimous independent matches first. Otherwise, skip voting if there are fewer than two distinct decoys. Skipped ballots record no votes.
 
-- The system reveals which prompt was the Real Prompt.
-- Votes are displayed.
-- Points are awarded as follows:
+For other rounds, shuffle the original and one option per decoy group using a private random seed. Everyone except the Prompt Giver and independent matchers can vote once, even without a decoy. Players cannot vote for a decoy they helped write. Reveal when all eligible votes arrive or the voting timer expires.
 
-| Event                                                    | Points      | Recipient                               |
-| -------------------------------------------------------- | ----------- | --------------------------------------- |
-| Correctly guessed the Real Prompt                        | +3          | Guesser                                 |
-| A Guesser selected your Decoy Prompt                     | +1 per vote | Guesser who wrote that Decoy            |
-| Real Prompt guessed by at least one but not all Guessers | +3          | Prompt Giver                            |
-| All Guessers guessed correctly OR none guessed correctly | +0          | Prompt Giver                            |
-| All Guessers guessed correctly or incorrectly            | +2 each     | All Guessers (as in Dixit rule balance) |
+### Step 5 — Reveal and scoring
 
-After scoring, the next player in order becomes the Prompt Giver.
+Reveal the original, all authors, independent matches, actual votes and scores together. Count every guesser on the round roster. An independent match or a vote for the original is correct. Apply the first matching row once. Missing votes earn zero base points.
+
+| Outcome                                                | Prompt Giver | Each correct guesser | Each incorrect voter |
+| ------------------------------------------------------ | -----------: | -------------------: | -------------------: |
+| Prompt timeout or image generation failure             |            0 |                    0 |                    0 |
+| Everyone correct                                       |            0 |                    2 |                    — |
+| Voting skipped for zero or one decoy                   |            3 |                    3 |                    — |
+| Everyone voted incorrectly, nobody missing             |            0 |                    — |                    2 |
+| Mixed results or any missing votes, including no votes |            3 |                    3 |                    0 |
+
+In voting rounds, each author also gets the votes for their decoy divided by its author count, rounded up. This bonus survives a missing vote or independent match. When voting is skipped for a sole decoy, each author gets one extra point, so an independent matcher who wrote it gets four. Unanimous independent matches earn only two each regardless of replacements.
+
+### Local round API
+
+Under `/api/games/:gameId/rounds/:id`, POST to `prompt` or `decoy` with a JSON `prompt`, or to `vote` with a zero-based `promptIndex`. The session cookie identifies the player. The server uses the authenticated player ID for submissions and recovery. Keep the cookie when reconnecting. These responses and GET `me` privately return the player's accepted `prompt` (original or decoy), independent `match` text, `matched` flag and `vote` index. Missing values are null.
+
+Public round snapshots and WebSocket updates share the same projection. During voting, `ballot` contains only ordered index and text pairs. At reveal, `options` includes authors in ballot order if voting occurred. The original belongs to the active player. The seed stays private.
 
 ---
 
@@ -98,7 +99,7 @@ After scoring, the next player in order becomes the Prompt Giver.
 | ----------------------------------- | --------------------------------------------- |
 | Prompt Giver timeout                | Round skipped                                 |
 | Guesser timeout (prompt submission) | No decoy prompt submitted                     |
-| Guesser timeout (voting)            | No vote, 0 points                             |
+| Guesser timeout (voting)            | No base points, keep decoy bonus              |
 | Image generation failure            | Round skipped                                 |
 | Player disconnects                  | Treated as timeout; no action until reconnect |
 | Fewer than 3 players remain         | Game automatically ends                       |

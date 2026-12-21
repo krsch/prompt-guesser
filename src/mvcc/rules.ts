@@ -1,3 +1,5 @@
+import { caseFold } from "unicode-case-folding";
+
 import { StateFailureError } from "./errors.js";
 import type { PlayerId, RoundState } from "./types.js";
 
@@ -25,36 +27,54 @@ export function randomPermutation(n: number, rng: () => number): readonly number
   return permutation;
 }
 
-export function canonicalSubmittedPlayers(state: RoundState): readonly PlayerId[] {
-  const prompts = state.prompts ?? {};
-  return state.players.filter((playerId) => prompts[playerId] !== undefined);
+export function comparisonKey(text: string): string {
+  return caseFold(text.normalize("NFC"))
+    .replace(/\p{P}/gu, "")
+    .replace(/[\s\p{White_Space}]+/gu, " ")
+    .trim();
 }
 
-export function generateShuffle(state: RoundState): readonly number[] {
-  const submitted = canonicalSubmittedPlayers(state);
-  const rng = mulberry32(state.seed);
-  return randomPermutation(submitted.length, rng);
+export function guessers(round: RoundState): readonly PlayerId[] {
+  return round.players.filter((id) => id !== round.activePlayer);
 }
 
-export function getShuffledPrompts(state: RoundState): readonly string[] {
-  if (!state.shuffleOrder) return [];
-  const submitted = canonicalSubmittedPlayers(state);
-  const prompts = state.prompts ?? {};
-  // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
-  return state.shuffleOrder.map((index) => prompts[submitted[index]!]!);
+export function matched(round: RoundState, id: PlayerId): boolean {
+  return Object.prototype.hasOwnProperty.call(round.matches, id);
 }
 
-export function promptIndexToPlayerId(
-  state: RoundState,
-  index: number,
-): PlayerId | undefined {
-  if (!state.shuffleOrder) return undefined;
-  if (!Number.isInteger(index)) return undefined;
-  if (index < 0 || index >= state.shuffleOrder.length) return undefined;
-  const submitted = canonicalSubmittedPlayers(state);
-  // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
-  const submittedIndex = state.shuffleOrder[index]!;
-  return submitted[submittedIndex];
+export interface Option {
+  readonly text: string;
+  readonly authors: readonly PlayerId[];
+}
+
+export function options(round: RoundState): readonly Option[] {
+  const prompts = round.prompts;
+  const groups = new Map<string, Option>();
+  for (const id of [round.activePlayer, ...round.decoyOrder]) {
+    const text = prompts[id];
+    if (text === undefined) continue;
+    const key = comparisonKey(text);
+    const group = groups.get(key);
+    // eslint-disable-next-line functional/immutable-data -- local grouping accumulator
+    groups.set(key, {
+      text: group?.text ?? text,
+      authors: [...(group?.authors ?? []), id],
+    });
+  }
+  return [...groups.values()];
+}
+
+export function generateShuffle(round: RoundState): readonly number[] {
+  return randomPermutation(options(round).length, mulberry32(round.seed));
+}
+
+export function ballot(round: RoundState): readonly Option[] {
+  const entries = options(round);
+  return (round.shuffleOrder ?? []).map((index) => {
+    const entry = entries[index];
+    if (!entry) throw new StateFailureError("Invalid option index");
+    return entry;
+  });
 }
 
 export function assertValidRoundState(state: RoundState): void {
@@ -88,8 +108,23 @@ export function assertValidRoundState(state: RoundState): void {
 
   if (state.phase === "failed") return;
 
+  for (const key of ["prompts", "matches", "votes"] as const) {
+    const map = state[key];
+    if (!map || typeof map !== "object" || Array.isArray(map))
+      fail("invalid or missing " + key);
+  }
+  if (!Array.isArray(state.decoyOrder)) fail("invalid or missing decoyOrder");
+  const authors = new Set(state.decoyOrder);
+  const submitted = guessers(state).filter((id) => typeof state.prompts[id] === "string");
+  if (
+    authors.size !== state.decoyOrder.length ||
+    authors.size !== submitted.length ||
+    submitted.some((id) => !authors.has(id))
+  )
+    fail("decoy order must contain each submitted decoy author exactly once");
+
   if (state.phase === "finished" || state.phase === "scoring") {
-    const votes = ensureDefined(state.votes, "missing votes");
+    const { votes } = state;
     const scores = ensureDefined(state.scores, "missing scores");
 
     for (const [pid, idx] of Object.entries(votes)) {
@@ -114,11 +149,8 @@ export function assertValidRoundState(state: RoundState): void {
 
   if (state.phase === "voting") {
     const shuffleOrder = ensureDefined(state.shuffleOrder, "missing shuffle order");
-    const submittedPlayers = state.players.filter(
-      (pid) => state.prompts?.[pid] !== undefined,
-    );
     const sorted = [...shuffleOrder].sort((a, b) => a - b);
-    const expected = Array.from({ length: submittedPlayers.length }, (_, i) => i);
+    const expected = Array.from({ length: options(state).length }, (_, i) => i);
     if (!arraysEqual(sorted, expected))
       fail("shuffle order is not a valid permutation of submitted prompts");
   }
@@ -129,7 +161,7 @@ export function assertValidRoundState(state: RoundState): void {
     state.phase === "scoring" ||
     state.phase === "finished"
   ) {
-    const prompts = ensureDefined(state.prompts, "missing prompts");
+    const { prompts } = state;
 
     if (typeof prompts[state.activePlayer] !== "string")
       fail("missing real prompt from active player");
@@ -143,10 +175,8 @@ export function assertValidRoundState(state: RoundState): void {
   }
 
   if (state.phase === "prompt") {
-    if (state.prompts) {
-      for (const pid of Object.keys(state.prompts)) {
-        if (pid !== state.activePlayer) fail("unexpected decoy prompt in prompt phase");
-      }
+    for (const pid of Object.keys(state.prompts)) {
+      if (pid !== state.activePlayer) fail("unexpected decoy prompt in prompt phase");
     }
   }
 }

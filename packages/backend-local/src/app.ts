@@ -25,7 +25,6 @@ import {
   projectVisibleState,
   type Logger,
   type MessageBus,
-  type Scheduler,
   type GameService,
 } from "./core.js";
 import { loginGuest, logout, requireSession, type SessionStore } from "./session.js";
@@ -46,7 +45,6 @@ export interface CreateBackendAppOptions {
   readonly defaultConfig: GameConfig;
   readonly logger: Logger;
   readonly service: GameService;
-  readonly scheduler: Scheduler;
   readonly sessionStore: SessionStore;
 }
 
@@ -57,7 +55,6 @@ export function createBackendApp({
   defaultConfig,
   logger,
   service,
-  scheduler,
   sessionStore,
 }: CreateBackendAppOptions): Hono {
   const app = new Hono();
@@ -252,12 +249,6 @@ export function createBackendApp({
         await service.run(
           gameId as GameId,
           new StartNextRound(actor, roundId, activePlayer, seed, now),
-        );
-        await scheduler.scheduleTimeout(
-          roundId,
-          "prompt",
-          defaultConfig.promptDurationMs,
-          gameId,
         );
         const visible = projectVisibleState(await gameStore.loadGame(gameId));
         return c.newResponse(JSON.stringify(visible), {

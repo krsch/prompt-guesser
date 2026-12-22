@@ -17,7 +17,11 @@ describe("StartNextRound (pure)", () => {
     const state = makeGameState({
       currentRound: {
         id: "round-1",
-        state: makeRoundState({ phase: "guessing", imageUrl: "https://example.com/img" }),
+        state: makeRoundState({
+          phase: "guessing",
+          originalPrompt: "real",
+          imageUrl: "https://example.com/img",
+        }),
       },
     });
 
@@ -71,7 +75,7 @@ describe("SubmitPrompt (pure)", () => {
 
   it("rejects changed prompt when already set", () => {
     const round = makeRoundState({
-      phase: "prompt",
+      phase: "generating",
       originalPrompt: "real prompt",
     });
     const state = makeGameState({ currentRound: { id: round.id, state: round } });
@@ -81,7 +85,7 @@ describe("SubmitPrompt (pure)", () => {
     expect(res.kind).toBe("rejected");
   });
 
-  it("stores the prompt and remains in prompt phase", () => {
+  it("enters generation exactly once on prompt acceptance", () => {
     const round = makeRoundState({ phase: "prompt" });
     const state = makeGameState({ currentRound: { id: round.id, state: round } });
     const cmd = new SubmitPrompt(round.id, "p1", "real prompt");
@@ -91,7 +95,12 @@ describe("SubmitPrompt (pure)", () => {
 
     expectValidState(res.state);
     expect(res.state.currentRound?.state.originalPrompt).toBe("real prompt");
-    expect(res.state.currentRound?.state.phase).toBe("prompt");
+    expect(res.state.currentRound?.state.phase).toBe("generating");
+    expect(cmd.apply(res.state)).toEqual({ kind: "ok", state: res.state });
+    expect(new PhaseTimeout(round.id, "prompt").apply(res.state).kind).toBe("rejected");
+    expect(new SubmitDecoy(round.id, "p2", "fake").apply(res.state).kind).toBe(
+      "rejected",
+    );
   });
 });
 
@@ -107,7 +116,7 @@ describe("SetRoundImage (pure)", () => {
 
   it("rejects when image already set with different URL", () => {
     const round = makeRoundState({
-      phase: "prompt",
+      phase: "guessing",
       originalPrompt: "real",
       imageUrl: "https://img",
     });
@@ -119,7 +128,7 @@ describe("SetRoundImage (pure)", () => {
   });
 
   it("moves to guessing once image is set", () => {
-    const round = makeRoundState({ phase: "prompt", originalPrompt: "real" });
+    const round = makeRoundState({ phase: "generating", originalPrompt: "real" });
     const state = makeGameState({ currentRound: { id: round.id, state: round } });
     const cmd = new SetRoundImage(round.id, "https://img");
 
@@ -191,11 +200,10 @@ describe("SubmitDecoy (pure)", () => {
 describe("SubmitVote (pure)", () => {
   it("rejects duplicate vote with different value", () => {
     const round: RoundState = {
-      ...makeRoundState({
-        phase: "voting",
-        originalPrompt: "answer",
-        imageUrl: "https://example.com/img",
-      }),
+      ...makeRoundState(),
+      phase: "voting" as const,
+      originalPrompt: "answer",
+      imageUrl: "https://example.com/img",
       decoys: [
         { author: "p3", text: "Zulu" },
         { author: "p2", text: "Beta" },
@@ -211,11 +219,10 @@ describe("SubmitVote (pure)", () => {
 
   it("finalizes scores when all votes are in", () => {
     const round: RoundState = {
-      ...makeRoundState({
-        phase: "voting",
-        originalPrompt: "answer",
-        imageUrl: "https://example.com/img",
-      }),
+      ...makeRoundState(),
+      phase: "voting" as const,
+      originalPrompt: "answer",
+      imageUrl: "https://example.com/img",
       decoys: [
         { author: "p3", text: "Zulu" },
         { author: "p2", text: "Beta" },
@@ -251,17 +258,33 @@ describe("PhaseTimeout (pure)", () => {
     const finished = res.state.currentRound?.state;
     expect(finished?.phase).toBe("finished");
     expect(finished?.scores).toEqual({ p1: 0, p2: 0, p3: 0 });
-    expect(finished?.originalPrompt).toBe("[prompt timed out]");
-    expect(finished?.imageUrl).toMatch(/^https?:\/\//);
+    expect(finished).toMatchObject({ outcome: "skipped", reason: "prompt_timeout" });
+    expect(finished).not.toHaveProperty("originalPrompt");
+    expect(finished).not.toHaveProperty("imageUrl");
   });
 
+  it("skips a stalled generation and rejects late success and failure", () => {
+    const round = makeRoundState({ phase: "generating", originalPrompt: "secret" });
+    const state = makeGameState({ currentRound: { id: round.id, state: round } });
+    const result = new PhaseTimeout(round.id, "generating").apply(state);
+    if (result.kind !== "ok") throw result.error;
+    expectValidState(result.state);
+    expect(result.state.currentRound?.state).toMatchObject({
+      phase: "finished",
+      outcome: "skipped",
+      reason: "image_timeout",
+      originalPrompt: "secret",
+      scores: { p1: 0, p2: 0, p3: 0 },
+    });
+    for (const url of ["https://late", null])
+      expect(new SetRoundImage(round.id, url).apply(result.state).kind).toBe("rejected");
+  });
   it("scores existing votes on voting timeout", () => {
     const round = {
-      ...makeRoundState({
-        phase: "voting",
-        originalPrompt: "answer",
-        imageUrl: "https://example.com/img",
-      }),
+      ...makeRoundState(),
+      phase: "voting" as const,
+      originalPrompt: "answer",
+      imageUrl: "https://example.com/img",
       decoys: [
         { author: "p3", text: "Zulu" },
         { author: "p2", text: "Beta" },
@@ -280,20 +303,35 @@ describe("PhaseTimeout (pure)", () => {
   });
 });
 
-function makeRoundState(overrides: Partial<RoundState> = {}): RoundState {
-  const base: RoundState = {
+type TestRound =
+  | { phase: "prompt" }
+  | { phase: "generating"; originalPrompt: string }
+  | {
+      phase: "guessing";
+      originalPrompt: string;
+      imageUrl: string;
+      decoys?: RoundState["decoys"];
+    }
+  | {
+      phase: "voting";
+      originalPrompt: string;
+      imageUrl: string;
+      decoys: RoundState["decoys"];
+      votes: RoundState["votes"];
+    };
+function makeRoundState(
+  overrides: TestRound & { players?: readonly string[] } = { phase: "prompt" },
+): Exclude<RoundState, { phase: "finished" | "failed" }> {
+  return {
     id: "round-1",
     players: ["p1", "p2", "p3"],
     activePlayer: "p1",
-    phase: "prompt",
     startedAt: 1,
-    decoys: [],
+    decoys: [] as const,
     matches: {},
     votes: {},
-    scores: {},
+    ...overrides,
   };
-
-  return { ...base, ...overrides };
 }
 
 function makeGameState(overrides: Partial<GameState> = {}): GameState {
@@ -382,6 +420,7 @@ describe("round rules", () => {
     expect(submit(match, "p2", "real")).toBe(match);
     const first = submit(match, "p3", "Fake!");
     const shared = submit(first, "p2", "fake");
+    if (shared.phase !== "guessing") throw new Error("Expected guessing phase");
     expect(shared.decoys).toEqual([
       { author: "p3", text: "Fake!" },
       { author: "p2", text: "fake" },

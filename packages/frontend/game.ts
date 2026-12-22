@@ -121,6 +121,8 @@ async function bootstrap(gameId: string): Promise<void> {
 interface VisibleRound {
   readonly id: string;
   readonly phase: string;
+  readonly outcome?: "scored" | "skipped";
+  readonly reason?: "prompt_timeout" | "image_failure" | "image_timeout";
   readonly activePlayer: string;
   readonly imageUrl?: string;
   readonly players: readonly string[];
@@ -148,7 +150,33 @@ function renderGame(
   );
   const version = ++renderVersion;
   renderPhase();
-  if (round?.phase === "voting" && round.ballot) {
+  if (round?.phase === "generating" || round?.outcome === "skipped") {
+    const skipped = round.outcome === "skipped";
+    const label = skipped ? "Round skipped" : "Generating image";
+    if (phaseLabel) phaseLabel.textContent = skipped ? "Finished" : "Image generation";
+    if (phaseTitle) phaseTitle.textContent = label;
+    const reasons = {
+      prompt_timeout: "The prompt deadline passed.",
+      image_failure: "The image could not be generated.",
+      image_timeout: "Image generation timed out.",
+    };
+    if (phaseDescription)
+      phaseDescription.textContent = round.reason
+        ? reasons[round.reason] + " No points awarded."
+        : "The prompt is in. Decoy submissions open when the image is ready.";
+    const tag = phaseImage?.querySelector(".image-shell__tag");
+    const placeholder = phaseImage?.querySelector(".image-shell__placeholder");
+    if (tag) tag.textContent = label;
+    if (placeholder)
+      placeholder.textContent = skipped ? "No image this round." : "Creating the image…";
+    submissionsList?.replaceChildren();
+  } else if (round?.phase === "guessing") {
+    if (phaseLabel) phaseLabel.textContent = "Guessing";
+    if (phaseTitle) phaseTitle.textContent = "Decoy submissions";
+    if (phaseDescription) phaseDescription.textContent = "Waiting for decoys.";
+    renderRoundImage(round, "Guessing");
+    submissionsList?.replaceChildren();
+  } else if (round?.phase === "voting" && round.ballot) {
     void renderVoting(visible.id, round, round.ballot, self, version).catch((error) => {
       if (version === renderVersion) setStatus(error.message);
     });
@@ -214,6 +242,19 @@ function renderPlayers(
   if (roundLabel) roundLabel.textContent = "Round 1";
 }
 
+function renderRoundImage(round: VisibleRound, label: string): void {
+  const placeholder = phaseImage?.querySelector(".image-shell__placeholder");
+  if (placeholder && round.imageUrl) {
+    const image = document.createElement("img");
+    image.src = round.imageUrl;
+    image.alt = "Generated image for this round";
+    image.style.maxWidth = "100%";
+    placeholder.replaceChildren(image);
+  }
+  const tag = phaseImage?.querySelector(".image-shell__tag");
+  if (tag) tag.textContent = label;
+}
+
 async function renderVoting(
   gameId: string,
   round: VisibleRound,
@@ -231,16 +272,7 @@ async function renderVoting(
   if (phaseLabel) phaseLabel.textContent = "Voting";
   if (phaseTitle) phaseTitle.textContent = "Which prompt created this image?";
   if (phaseDescription) phaseDescription.textContent = "Waiting for votes.";
-  const placeholder = phaseImage?.querySelector(".image-shell__placeholder");
-  if (placeholder && round.imageUrl) {
-    const image = document.createElement("img");
-    image.src = round.imageUrl;
-    image.alt = "Generated image for this round";
-    image.style.maxWidth = "100%";
-    placeholder.replaceChildren(image);
-  }
-  const tag = phaseImage?.querySelector(".image-shell__tag");
-  if (tag) tag.textContent = "Voting";
+  renderRoundImage(round, "Voting");
   submissionsList.replaceChildren();
   const eligible = round.players.includes(self) && self !== round.activePlayer;
   const mine = eligible ? await api(path + "/me") : null;

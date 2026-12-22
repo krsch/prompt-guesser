@@ -1,5 +1,11 @@
 import { ballot, matched, type Option } from "./rules.js";
-import type { GameState, PlayerId, RoundState } from "./types.js";
+import type {
+  GameState,
+  PlayerId,
+  RoundState,
+  FinishedRound,
+  SkippedRound,
+} from "./types.js";
 
 export interface VisibleRoundState {
   readonly id: RoundState["id"];
@@ -12,6 +18,8 @@ export interface VisibleRoundState {
   readonly matches?: RoundState["matches"];
   readonly prompts?: Record<PlayerId, string>;
   readonly votes?: RoundState["votes"];
+  readonly outcome?: FinishedRound["outcome"];
+  readonly reason?: SkippedRound["reason"];
   readonly scores?: RoundState["scores"];
 }
 
@@ -47,14 +55,15 @@ function projectVisibleRound(round: RoundState): VisibleRoundState {
   const { id, players, activePlayer, phase, imageUrl, scores } = round;
 
   const base = { id, players, activePlayer, phase, imageUrl };
-  if (phase === "finished")
+  if (round.phase === "finished" && round.outcome === "skipped")
+    return { ...base, outcome: round.outcome, reason: round.reason, scores };
+  if (round.phase === "finished")
     return {
       ...base,
+      outcome: round.outcome,
       prompts: Object.fromEntries([
         ...round.decoys.map(({ author, text }) => [author, text]),
-        ...(round.originalPrompt === undefined
-          ? []
-          : [[activePlayer, round.originalPrompt]]),
+        [activePlayer, round.originalPrompt],
       ]),
       matches: round.matches,
       votes: round.votes,

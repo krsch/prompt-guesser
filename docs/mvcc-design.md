@@ -85,6 +85,10 @@ This document summarizes the current MVCC-based game architecture so future desi
 ## Idempotency and retry expectations
 
 - `BroadcastReactor`: should publish with idempotent keys if the bus supports them; otherwise tolerate duplicate events (current implementation tolerates dupes).
-- `PhaseSchedulerReactor`: reschedules timers deterministically based on state transitions; rerunning it is safe because it clears/replaces existing timeouts per `{roundId, phase}`.
-- `ImageGenerationReactor`: must de-dup image requests per `{gameId, stateCounter}` (or `{roundId, prompt}`) in production. Locally it tolerates duplicates; in Cloudflare DOs/Workers AI, keep an adapter-level key store or rely on provider idempotency headers (e.g., OpenAI `Idempotency-Key: ${gameId}-${counter}-image`).
+- `PhaseSchedulerReactor`: schedules timers deterministically based on state transitions; rerunning it is safe because it clears/replaces existing timeouts per `{roundId, phase}`.
+- `ImageGenerationReactor`: must de-dup image requests per `{gameId, stateCounter}` (or `{roundId, prompt}`) in production. Locally it launches one background request on entry to `generating`. `SetRoundImage` accepts results only while the same round is generating. The prompt request can return while the provider is pending. In Cloudflare DOs/Workers AI, keep an adapter-level key store or rely on provider idempotency headers (e.g., OpenAI `Idempotency-Key: ${gameId}-${counter}-image`).
 - Retry model: reactors can be rerun whenever persistence markers indicate they lag state; design them to be side-effect-only and idempotent. If you introduce non-idempotent operations (cancellations, edits), plan an outbox with explicit ids `{gameId, stateCounter, actionIndex}` and per-action retry.
+
+## Round transitions
+
+`SubmitPrompt` moves `prompt` to `generating`. A successful image result enters `guessing`, followed by optional `voting`. Scoring happens in the command that finishes the round. The `finished` phase distinguishes scored rounds from skipped ones. Prompt timeout, generation timeout and provider failure skip the round with zero scores. The separate `failed` phase is reserved for internal errors. Each timed command checks both the round ID and phase, so a stale timer or image result cannot advance a later phase.

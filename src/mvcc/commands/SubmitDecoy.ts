@@ -7,7 +7,7 @@ import type {
   GameState,
   PlayerId,
   RoundId,
-  RoundState,
+  GuessingRound,
 } from "../types.js";
 
 export class SubmitDecoy implements GameCommand {
@@ -59,7 +59,7 @@ export class SubmitDecoy implements GameCommand {
         kind: "rejected",
         error: new CommandError("Prompt already submitted with different content"),
       };
-    const updated: RoundState = correct
+    const updated: GuessingRound = correct
       ? { ...round, matches: { ...round.matches, [this.playerId]: this.prompt } }
       : {
           ...round,

@@ -1,14 +1,14 @@
 import { CommandError } from "../errors.js";
-import { resolveSubmissions, finishVoting } from "../scoring.js";
+import { resolveSubmissions, finishVoting, skipRound } from "../scoring.js";
 import type {
   CommandResult,
   GameCommand,
   GameState,
-  PlayerId,
+  RoundPhase,
   RoundId,
 } from "../types.js";
 
-type TimeoutPhase = "prompt" | "guessing" | "voting";
+type TimeoutPhase = Exclude<RoundPhase, "finished" | "failed">;
 
 export class PhaseTimeout implements GameCommand {
   readonly type = "PhaseTimeout";
@@ -29,46 +29,15 @@ export class PhaseTimeout implements GameCommand {
       return { kind: "rejected", error: new CommandError("Phase already advanced") };
     }
 
-    switch (this.phase) {
-      case "prompt": {
-        const scores = Object.fromEntries(
-          round.players.map((playerId) => [playerId, 0] as const),
-        ) as Record<PlayerId, number>;
-
-        const imageUrl =
-          round.imageUrl ??
-          "https://dummyimage.com/1024x1024/111827/ffffff&text=prompt+timed+out";
-
-        const finishedRound = {
-          ...round,
-          originalPrompt: round.originalPrompt ?? "[prompt timed out]",
-          imageUrl,
-          scores,
-          phase: "finished" as const,
-        };
-
-        return {
-          kind: "ok",
-          state: { ...state, currentRound: { ...currentRound, state: finishedRound } },
-        };
-      }
-
-      case "guessing": {
-        const nextRound = resolveSubmissions(round);
-        return {
-          kind: "ok",
-          state: { ...state, currentRound: { ...currentRound, state: nextRound } },
-        };
-      }
-
-      case "voting": {
-        const finishedRound = finishVoting(round);
-
-        return {
-          kind: "ok",
-          state: { ...state, currentRound: { ...currentRound, state: finishedRound } },
-        };
-      }
-    }
+    const nextRound =
+      round.phase === "voting"
+        ? finishVoting(round)
+        : round.phase === "guessing"
+          ? resolveSubmissions(round)
+          : skipRound(round);
+    return {
+      kind: "ok",
+      state: { ...state, currentRound: { ...currentRound, state: nextRound } },
+    };
   }
 }

@@ -55,6 +55,15 @@ describe("OpenAIImageGenerator", () => {
     });
   });
 
+  it("accepts GPT Image inline PNG responses", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(Response.json({ data: [{ b64_json: "YWJj" }] })),
+    );
+    const generator = new OpenAIImageGenerator({ apiKey: API_KEY });
+    expect(await generator.generate("lake")).toBe("data:image/png;base64,YWJj");
+  });
+
   it("caches duplicate prompts", async () => {
     const fetchMock = vi.fn().mockResolvedValue({
       ok: true,

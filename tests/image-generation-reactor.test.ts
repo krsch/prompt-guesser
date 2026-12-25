@@ -19,7 +19,7 @@ describe("ImageGenerationReactor", () => {
 
     await reactor.handle({ before, after }, ctx, "ok");
 
-    expect(imageGenerator.generate).toHaveBeenCalledWith("prompt");
+    expect(imageGenerator.generate).toHaveBeenCalledWith("prompt", { gameId: "game-1" });
     expect(ctx.service.run).toHaveBeenCalledWith("game-1", expect.any(SetRoundImage));
   });
 

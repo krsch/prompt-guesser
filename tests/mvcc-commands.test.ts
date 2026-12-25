@@ -127,18 +127,21 @@ describe("SetRoundImage (pure)", () => {
     expect(res.kind).toBe("rejected");
   });
 
-  it("moves to guessing once image is set", () => {
-    const round = makeRoundState({ phase: "generating", originalPrompt: "real" });
-    const state = makeGameState({ currentRound: { id: round.id, state: round } });
-    const cmd = new SetRoundImage(round.id, "https://img");
+  it.each(["https://img", "data:image/png;base64,YWJj", "/api/images/sample.svg"])(
+    "moves to guessing with %s",
+    (url) => {
+      const round = makeRoundState({ phase: "generating", originalPrompt: "real" });
+      const state = makeGameState({ currentRound: { id: round.id, state: round } });
+      const cmd = new SetRoundImage(round.id, url);
 
-    const res = cmd.apply(state);
-    if (res.kind !== "ok") throw new Error("expected ok");
+      const res = cmd.apply(state);
+      if (res.kind !== "ok") throw new Error("expected ok");
 
-    expectValidState(res.state);
-    expect(res.state.currentRound?.state.phase).toBe("guessing");
-    expect(res.state.currentRound?.state.imageUrl).toBe("https://img");
-  });
+      expectValidState(res.state);
+      expect(res.state.currentRound?.state.phase).toBe("guessing");
+      expect(res.state.currentRound?.state.imageUrl).toBe(url);
+    },
+  );
 });
 
 describe("SubmitDecoy (pure)", () => {

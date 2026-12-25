@@ -81,7 +81,9 @@ export function loginGuest(c: Context, store: SessionStore, name: string): Playe
   return player;
 }
 
-type AuthEnv = { readonly Variables: { readonly playerId: PlayerId } };
+type AuthEnv = {
+  readonly Variables: { readonly playerId: PlayerId; readonly session: Session };
+};
 export function requireSession(store: SessionStore): MiddlewareHandler<AuthEnv> {
   return createMiddleware<AuthEnv>(async (c, next) => {
     c.header("Cache-Control", "no-store");
@@ -92,6 +94,7 @@ export function requireSession(store: SessionStore): MiddlewareHandler<AuthEnv> 
         401,
       );
     c.set("playerId", session.playerId);
+    c.set("session", session);
     await next();
   });
 }

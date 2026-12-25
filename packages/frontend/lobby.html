@@ -33,6 +33,21 @@
             Use your saved display name. Host a new room for friends, or join an existing
             one with its code.
           </p>
+          <label class="field">
+            <span>Room images</span>
+            <select id="image-model">
+              <option value="mock">Offline sample · free</option>
+            </select>
+          </label>
+          <p class="helper" id="image-price" aria-live="polite">
+            Every round shows the same sample.
+          </p>
+          <div class="cta-row">
+            <a href="/api/images/connect" id="connect">Connect OpenRouter</a>
+            <button class="secondary" id="disconnect" hidden>
+              Disconnect OpenRouter
+            </button>
+          </div>
           <div class="cta-row">
             <button class="primary" id="cta-host" onclick="hostRoom()">
               Start a fresh room

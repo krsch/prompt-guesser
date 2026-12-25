@@ -1,4 +1,5 @@
 import { CommandError } from "../errors.js";
+import { isImageUrl } from "../imageUrl.js";
 import { skipRound } from "../scoring.js";
 import type { CommandResult, GameCommand, GameState, RoundId } from "../types.js";
 
@@ -24,7 +25,7 @@ export class SetRoundImage implements GameCommand {
       };
     }
     const nextRound =
-      this.imageUrl && /^https?:\/\//.test(this.imageUrl)
+      this.imageUrl && isImageUrl(this.imageUrl)
         ? { ...round, imageUrl: this.imageUrl, phase: "guessing" as const }
         : skipRound(round, "image_failure");
 

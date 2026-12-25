@@ -441,6 +441,7 @@ button.full {
 details button {
   padding: 9px 12px;
 }
+#connection:empty,
 #status-line:empty,
 #controls:empty,
 #actions:empty,

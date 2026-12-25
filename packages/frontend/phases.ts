@@ -32,21 +32,19 @@ export function heading(label: string, title: string, description: string): void
   byId("phase-title").textContent = title;
   byId("description").textContent = description;
 }
-export function picture(url?: string): void {
+export function picture(url: string | undefined, sample: boolean): void {
   const box = byId("picture");
   box.hidden = !url;
   box.replaceChildren();
   if (!url) return;
   const image = node("img");
-  const sample =
-    url === "https://dummyimage.com/1024x1024/1f2937/ffffff&text=placeholder";
   image.alt = sample
     ? "A sailboat on a mountain lake under a pink moon"
     : "Image for this round";
   image.onerror = (): void =>
     box.replaceChildren(
       node("p", "Image unavailable."),
-      button("Retry image", () => picture(url)),
+      button("Retry image", () => picture(url, sample)),
     );
   image.src = sample ? "/sample.svg" : url;
   box.append(image);

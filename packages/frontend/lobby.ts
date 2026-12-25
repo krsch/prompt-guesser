@@ -33,12 +33,26 @@ form.onsubmit = (event): void => {
 };
 input.value = new URL(location.href).searchParams.get("room") ?? "";
 if (input.value) status.textContent = "You’ve been invited. Join when ready.";
-void session()
-  .then((player) => {
-    if (!player) return;
-    byId<HTMLInputElement>("display-name").value = player.name;
-    busy(false);
-  })
-  .catch((error) => {
-    status.textContent = message(error) + " Reload to retry.";
-  });
+byId<HTMLAnchorElement>("new-guest").onclick = (event): void => {
+  event.preventDefault();
+  const next =
+    "/lobby" +
+    (input.value.trim() ? "?room=" + encodeURIComponent(input.value.trim()) : "");
+  location.assign("/login?next=" + encodeURIComponent(next));
+};
+function restore(): void {
+  busy(true);
+  void session()
+    .then((player) => {
+      if (!player) return;
+      byId<HTMLInputElement>("display-name").value = player.name;
+      busy(false);
+    })
+    .catch((error) => {
+      status.textContent = message(error) + " Reload to retry.";
+    });
+}
+window.addEventListener("pageshow", (event) => {
+  if (event.persisted) restore();
+});
+restore();

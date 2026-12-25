@@ -77,4 +77,4 @@ Start the local app without an OpenAI key. The frontend uses a bundled sample il
 python tests/browser_round.py
 ```
 
-Set `CHROMIUM` to a system Chromium executable if you do not use Playwright’s bundled browser. The test uses four isolated guest sessions against `http://localhost:8787` (override with `GAME_URL`). It creates a room, plays a round, verifies the reveal, exercises leave and kick, and starts another round. This optional browser test runs separately from `pnpm run ci`.
+Set `CHROMIUM` to a system Chromium executable if you do not use Playwright’s bundled browser. The test uses four isolated guest sessions against `http://localhost:8787` (override with `GAME_URL`). It creates a room, plays a round, verifies the reveal, exercises leave and kick, and starts another round. It also checks HTTP fallback, reconnection, clock skew, browser history, guest switching and expired sessions. GitHub Actions builds the frontend and runs the browser test separately after `pnpm run ci`.

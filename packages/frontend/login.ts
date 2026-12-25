@@ -3,7 +3,11 @@ const input = byId<HTMLInputElement>("display-name");
 const form = byId<HTMLFormElement>("login-form");
 const status = byId("status-line");
 const next = new URL(location.href).searchParams.get("next") ?? "";
-input.value = localStorage.getItem("prompt-guesser:player-name") ?? "";
+if (new URL(location.href).searchParams.has("expired")) {
+  status.textContent =
+    "Your guest session expired. Choose a new name to rejoin. Your previous seat cannot be restored.";
+  input.placeholder = "New display name";
+} else input.value = localStorage.getItem("prompt-guesser:player-name") ?? "";
 form.onsubmit = async (event): Promise<void> => {
   event.preventDefault();
   const playerName = input.value.trim();

@@ -1,8 +1,9 @@
 import type { VisibleGameState } from "../../src/mvcc/visibility.js";
 
+import { followRoom } from "./connection.js";
 import { button, heading, node, picture, renderRound, type Mine } from "./phases.js";
 import { results } from "./results.js";
-import { api, byId, message, session } from "./shared.js";
+import { api, byId, message, session, type Session } from "./shared.js";
 
 const code = decodeURIComponent(location.pathname.split("/")[2] ?? "");
 const path = "/games/" + encodeURIComponent(code);
@@ -30,7 +31,7 @@ function report(error: unknown): void {
   );
 }
 
-function room(self: string): void {
+function room({ id: self, now, sample }: Session): void {
   let latest: VisibleGameState | undefined;
   let version = 0;
   let countdown: number | undefined;
@@ -40,7 +41,7 @@ function room(self: string): void {
     timer.hidden = deadline === undefined;
     if (deadline === undefined) return;
     const tick = (): void => {
-      const remaining = Math.ceil((deadline - Date.now()) / 1000);
+      const remaining = Math.ceil((deadline - now()) / 1000);
       timer.textContent = remaining > 0 ? remaining + "s left" : "Time’s up";
       if (remaining <= 0) window.clearInterval(countdown);
     };
@@ -67,7 +68,7 @@ function room(self: string): void {
         location.replace("/lobby");
         return;
       }
-      if (latest === before) update(state);
+      if (latest === before) acceptCommand(state);
     } catch (error) {
       report(error);
       trigger.disabled = false;
@@ -197,7 +198,7 @@ function room(self: string): void {
         ? undefined
         : round.promptStartedAt + lobby.config.promptDurationMs,
     );
-    picture(round.imageUrl);
+    picture(round.imageUrl, sample);
     const endpoint = path + "/rounds/" + encodeURIComponent(round.id);
     const show = (mine: Mine | null): void => {
       if (current !== version) return;
@@ -220,30 +221,10 @@ function room(self: string): void {
         });
     } else show(null);
   }
-  async function refresh(): Promise<void> {
-    const before = latest;
-    const snapshot = await api<VisibleGameState>(path);
-    if (before === latest) update(snapshot);
-  }
-  const socket = new WebSocket(
-    (location.protocol === "https:" ? "wss://" : "ws://") +
-      location.host +
-      "/ws/" +
-      encodeURIComponent(code),
-  );
-  // Subscribe before fetching to avoid missing a phase change during connection.
-  socket.onopen = (): void => {
-    status.textContent = "";
-    void refresh().catch(report);
-  };
-  socket.onmessage = (event): void => {
-    const data = JSON.parse(event.data);
-    if (data.type === "GameStateUpdated") update(data.state);
-  };
-  socket.onclose = (): void => report(new Error("Live updates disconnected."));
+  const acceptCommand = followRoom(path, code, update, byId("connection"));
 }
 void session()
   .then((player) => {
-    if (player) room(player.id);
+    if (player) room(player);
   })
   .catch(report);

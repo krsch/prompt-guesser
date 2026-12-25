@@ -36,7 +36,11 @@ def play(browser):
         expect(page.locator("#board")).to_be_visible()
         return page
 
-    giver, matcher, voter = map(join, ["Nova", "Leo", "Zoe"])
+    # A device clock ten minutes fast must still show the server's prompt window.
+    giver = guest("Nova", invite)
+    giver.add_init_script("const realNow = Date.now; Date.now = () => realNow() + 600000")
+    giver.click("button[type=submit]")
+    matcher, voter = map(join, ["Leo", "Zoe"])
     expect(host.locator(".player")).to_have_count(4)
     host.select_option("#giver", label="Nova")
     host.get_by_text("Start game").click()
@@ -50,6 +54,7 @@ def play(browser):
     submit(giver, "Pink moon")
     expect(host.locator("#picture img")).to_be_visible()
     expect(host.locator("#timer")).to_be_hidden()
+    expect(host.locator("#picture small")).to_contain_text("Sample image")
     host.wait_for_function("document.querySelector('img')?.naturalWidth > 0")
     submit(matcher, "PINK moon!")
     expect(matcher.locator("#actions")).to_contain_text("You matched")
@@ -88,8 +93,56 @@ def play(browser):
     host.select_option("#giver", label="Nova")
     host.get_by_text("Next round").click()
     expect(giver.locator("textarea")).to_be_visible()
+    giver.context.clear_cookies()
+    submit(giver, "After expiry")
+    expect(giver.locator("#status-line")).to_contain_text("session expired")
+    giver.fill("#display-name", "Nova again")
+    giver.click("#submit")
+    expect(giver.locator("#room-code-input")).to_have_value(code)
+
+
+def recovery(browser):
+    base = os.getenv("GAME_URL", "http://localhost:8787")
+    host = browser.new_page()
+    host.set_default_timeout(8000)
+    host.goto(base + "/lobby")
+    host.fill("#display-name", "Host")
+    host.click("#submit")
+    # Simulate a proxy refusing the WebSocket handshake while HTTP works.
+    host.add_init_script("""
+      window.allowLive = false;
+      window.WebSocket = class extends WebSocket {
+        constructor(url) {
+          super(window.allowLive ? url : "ws://localhost:1/blocked");
+        }
+      };
+    """)
+    host.click("#cta-host")
+    expect(host.locator("#board")).to_be_visible()
+    expect(host.locator("#connection")).to_contain_text("periodic")
+    code = host.url.split("/")[-1]
+    other = browser.new_page()
+    other.goto(base + "/lobby?room=" + code)
+    other.fill("#display-name", "Guest")
+    other.click("#submit")
+    other.click("#new-guest")
+    other.fill("#display-name", "Replacement")
+    other.click("#submit")
+    expect(other.locator("#room-code-input")).to_have_value(code)
+    other.click("#submit")
+    expect(host.locator("#player-list")).to_contain_text("Replacement", timeout=8000)
+    host.evaluate("window.allowLive = true")
+    expect(host.locator("#connection")).to_be_empty(timeout=18000)
+    other.go_back()
+    expect(other.locator("#cta-host")).to_be_enabled()
+    expect(other.locator("#submit")).to_be_enabled()
+    other.goto(base + "/game/does-not-exist")
+    expect(other.locator("#connection")).to_contain_text("Room not found")
 
 
 if __name__ == "__main__":
     with sync_playwright() as playwright:
-        play(playwright.chromium.launch(executable_path=os.getenv("CHROMIUM")))
+        browser = playwright.chromium.launch(executable_path=os.getenv("CHROMIUM"))
+        recovery(browser)
+        play(browser)
+        browser.close()

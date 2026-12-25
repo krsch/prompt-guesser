@@ -16,6 +16,7 @@
     "start": "pnpm --filter @prompt-guesser/backend-local start",
     "dev": "concurrently \"pnpm --filter @prompt-guesser/backend-local dev\" \"pnpm --filter @prompt-guesser/frontend dev\"",
     "test": "vitest run",
+    "test:live": "pnpm --filter @prompt-guesser/backend-local exec node --import tsx tests/live.ts",
     "test:coverage": "vitest run --coverage",
     "test:watch": "vitest --watch",
     "lint": "tsc --noEmit && eslint .",

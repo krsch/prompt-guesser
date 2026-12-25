@@ -27,6 +27,7 @@ import {
   type MessageBus,
   type GameService,
 } from "./core.js";
+import type { RoomImages } from "./images.js";
 import { loginGuest, logout, requireSession, type SessionStore } from "./session.js";
 
 const MAX_JSON_BYTES = 64 * 1024;
@@ -39,6 +40,7 @@ export interface EventBus extends MessageBus {
 }
 
 export interface CreateBackendAppOptions {
+  readonly images?: RoomImages;
   readonly port: number;
   readonly gameStore: GameStore;
   readonly bus: EventBus;
@@ -56,6 +58,7 @@ export function createBackendApp({
   logger,
   service,
   sessionStore,
+  images,
 }: CreateBackendAppOptions): Hono {
   const app = new Hono();
   const playerSchema = object({
@@ -107,6 +110,7 @@ export function createBackendApp({
     return c.res;
   });
 
+  images?.attach(app);
   app.get("/api/health", (c: Context) =>
     c.json({ ok: true, timestamp: Date.now(), config: { port } }),
   );
@@ -130,6 +134,14 @@ export function createBackendApp({
   app.post("/api/games", auth, async (c) => {
     const host = sessionStore.player(c.get("playerId"));
     const gameId = createGameId();
+    if (
+      images &&
+      !images.bind(gameId, c.get("session"), c.req.header("X-Image-Model") ?? "mock")
+    )
+      return c.json(
+        { error: { message: "Reconnect or select an available image model." } },
+        400,
+      );
 
     try {
       await gameStore.createGame({

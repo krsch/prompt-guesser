@@ -49,7 +49,19 @@ Run the local backend (serves the static frontend from `packages/frontend/`) wit
 pnpm run start
 ```
 
-Then open [http://localhost:8787](http://localhost:8787). Use `pnpm run dev` to watch and reload the backend during development. Set `PORT` or `OPENAI_API_KEY` in your environment if needed. A placeholder image generator is used when no OpenAI key is provided.
+Then open [http://localhost:8787](http://localhost:8787). Use `pnpm run dev` to watch and reload the backend during development. Set `PORT` to change the listening port.
+
+### Room images
+
+The lobby starts with a free offline landscape. To generate images, the host chooses **Connect OpenRouter**, authorizes the game in the browser, then selects a model before creating a room. Set a spending limit in OpenRouter. Every round sends the active player's prompt to the selected provider and spends the host's credits. Guests need no provider account. Per-image prices are starting estimates when available. Resolution and input costs may increase the charge.
+
+The local backend keeps the OAuth key in memory for the guest session. Disconnecting stops future requests for those rooms. Revoke the key in OpenRouter to invalidate it there too. After one successful generation, **Replay** reuses the last image for every round of a new room without another request. A server restart clears sessions and replay images.
+
+Optional `OPENAI_API_KEY` makes server-billed OpenAI generation available to all hosts. Only enable this on a trusted server.
+
+### Image tests
+
+`pnpm test` and CI use mocked responses. For one paid smoke test, set `OPENROUTER_TEST_KEY` in your shell to a separate, spending-limited key and run `pnpm test:live`. The default is `sourceful/riverflow-v2-fast`. Override with `OPENROUTER_TEST_MODEL`. The check skips generation with an error if the model is unavailable, pricing is missing, or any listed output image rate uses units other than images or exceeds $0.05 per image. This price check cannot guarantee the final charge.
 
 ## Contributing
 

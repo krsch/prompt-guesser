@@ -8,7 +8,7 @@ interface OpenAIImageGeneratorOptions {
 }
 
 interface OpenAIImageResponse {
-  readonly data: readonly { readonly url?: string }[];
+  readonly data: readonly { readonly b64_json?: string; readonly url?: string }[];
 }
 
 export class OpenAIImageGenerator implements ImageGenerator {
@@ -61,7 +61,8 @@ export class OpenAIImageGenerator implements ImageGenerator {
     }
 
     const payload = (await response.json()) as OpenAIImageResponse;
-    const url = payload.data[0]?.url;
+    const photo = payload.data[0];
+    const url = photo?.b64_json ? "data:image/png;base64," + photo.b64_json : photo?.url;
 
     if (!url) {
       throw new Error("OpenAI response did not include an image URL");

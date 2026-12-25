@@ -34,7 +34,7 @@ export class ImageGenerationReactor implements GameReactor {
   ): Promise<void> {
     let imageUrl: string | null;
     try {
-      imageUrl = await this.imageGenerator.generate(prompt);
+      imageUrl = await this.imageGenerator.generate(prompt, { gameId });
     } catch {
       imageUrl = null;
     }

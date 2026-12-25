@@ -1,6 +1,7 @@
 import { caseFold } from "unicode-case-folding";
 
 import { StateFailureError } from "./errors.js";
+import { isImageUrl } from "./imageUrl.js";
 import type { PlayerId, RoundState } from "./types.js";
 
 export function comparisonKey(text: string): string {
@@ -92,7 +93,7 @@ export function assertValidRoundState(state: RoundState): void {
       Object.keys(state.votes).length
     )
       fail("unexpected data before image");
-  } else if (!state.imageUrl || !/^https?:\/\//.test(state.imageUrl))
+  } else if (!state.imageUrl || !isImageUrl(state.imageUrl))
     fail("missing or invalid image URL");
   if (state.phase === "prompt" || (skipped && state.reason === "prompt_timeout")) {
     if (state.originalPrompt !== undefined) fail("unexpected original prompt");

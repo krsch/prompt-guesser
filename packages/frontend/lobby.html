@@ -16,11 +16,11 @@
         </div>
       </div>
       <nav class="nav-links" aria-label="Page navigation">
-        <a href="/login">New guest</a>
+        <a id="new-guest" href="/login">New guest</a>
         <a href="/lobby">Lobby</a>
       </nav>
       <div class="nav-actions">
-        <button class="primary" id="nav-host" onclick="hostRoom()">Host room</button>
+        <button class="primary" id="nav-host" disabled>Host room</button>
       </div>
     </header>
 
@@ -34,12 +34,7 @@
             one with its code.
           </p>
           <div class="cta-row">
-            <button class="primary" id="cta-host" onclick="hostRoom()">
-              Start a fresh room
-            </button>
-            <button class="secondary" id="cta-copy" onclick="copyLastRoomCode()">
-              Copy room code
-            </button>
+            <button class="primary" id="cta-host" disabled>Start a fresh room</button>
           </div>
         </div>
         <form class="join-card" aria-label="Join room form" id="join-form">
@@ -48,13 +43,13 @@
               <p class="eyebrow">Join friends</p>
               <h2>Enter room code</h2>
             </div>
-            <span class="badge" aria-live="polite" id="room-code">—</span>
           </div>
           <label class="field">
             <span>Display name</span>
             <input
               id="display-name"
               name="display-name"
+              readonly
               autocomplete="name"
               inputmode="text"
               required
@@ -72,7 +67,9 @@
               placeholder="game-1234"
             />
           </label>
-          <button class="primary full" type="submit">Join room</button>
+          <button class="primary full" id="submit" type="submit" disabled>
+            Join room
+          </button>
           <p class="helper" id="status-line" aria-live="polite">Paste a code to join.</p>
         </form>
       </section>

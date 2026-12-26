@@ -68,3 +68,13 @@ For more background on the game rules, UX goals, and planned architecture, explo
 Use the same cookie to host (`POST /api/games`), join or leave (`POST /api/games/:gameId/lobby/join` or `leave`). These requests need no body. Display names must be unique within the lobby. Game snapshots include a `players` directory keyed by public player ID. Resolve lobby members, round participants and scores through that directory.
 
 Only the host can kick a player (`lobby/kick` with a target `playerId`) or start a round (`rounds/start` with `{}` or an `activePlayer` ID). The server takes the roster from the lobby. The session middleware supplies the acting ID for every player action, including prompt, decoy and vote submissions.
+
+### Multiplayer browser test
+
+Start the local app without an OpenAI key. The frontend uses a bundled sample illustration for the local server’s placeholder URL. In a separate terminal with Python Playwright and Chromium installed, run:
+
+```bash
+python tests/browser_round.py
+```
+
+Set `CHROMIUM` to a system Chromium executable if you do not use Playwright’s bundled browser. The test uses four isolated guest sessions against `http://localhost:8787` (override with `GAME_URL`). It creates a room, plays a round, verifies the reveal, exercises leave and kick, and starts another round. It also checks HTTP fallback, reconnection, clock skew, browser history, guest switching and expired sessions. GitHub Actions builds the frontend and runs the browser test separately after `pnpm run ci`.

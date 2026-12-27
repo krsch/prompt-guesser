@@ -171,8 +171,13 @@ test("one guest can bluff, vote and write a prompt in solo practice", async ({
   await expect(page.locator(".original")).toContainText("(bot)");
   await expect(page.locator("#giver option:checked")).toHaveText("Iris");
   await page.getByText("Next round").click();
-  await expect(page.locator("#picture img")).toBeVisible();
+  await expect(page.locator("textarea")).toBeVisible();
+  await expect(page.locator("#picture img")).toHaveCount(0);
+  await page.reload();
+  await expect(page.locator("textarea")).toBeVisible();
+  await expect(page.locator("#picture img")).toHaveCount(0);
   await submit(page, "A little boat on a lilac sea");
+  await expect(page.locator("#picture img")).toBeVisible();
   await expect(page.locator(".original")).toContainText("A little boat on a lilac sea", {
     timeout: 15000,
   });

@@ -100,12 +100,12 @@ export function renderRound(
         "Secret prompt",
         giver
           ? practice
-            ? "Describe the sample image"
+            ? "Write your secret prompt"
             : "Create the image"
           : author + " is writing",
         giver
           ? practice
-            ? "Write a secret prompt that fits this illustration. The bots will try to spot it."
+            ? "Describe any scene. After you submit, practice mode shows a fixed sample image."
             : "Only you can see your prompt until the reveal."
           : "Get ready to write a convincing decoy.",
       );
@@ -114,14 +114,18 @@ export function renderRound(
     case "generating":
       heading(
         "Prompt received",
-        "Creating the image…",
+        practice ? "Loading the sample image…" : "Creating the image…",
         "Decoy submissions open as soon as the image is ready.",
       );
       break;
     case "guessing": {
       heading(
         "Decoys",
-        giver ? "Your image is ready" : "Bluff your friends",
+        giver
+          ? practice
+            ? "Sample image ready"
+            : "Your image is ready"
+          : "Bluff your friends",
         !playing
           ? "You’ll play in the next round."
           : giver

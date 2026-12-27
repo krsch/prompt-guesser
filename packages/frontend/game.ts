@@ -218,8 +218,7 @@ function room({ id: self, now, sample }: Session): void {
         ? undefined
         : round.promptStartedAt + lobby.config.promptDurationMs,
     );
-    const writing = practice && round.phase === "prompt" && round.activePlayer === self;
-    picture(writing ? "/sample.svg" : round.imageUrl, practice || sample);
+    picture(round.imageUrl, practice || sample);
     const endpoint = path + "/rounds/" + encodeURIComponent(round.id);
     const show = (mine: Mine | null): void => {
       if (current !== version) return;

@@ -148,3 +148,36 @@ test("HTTP polling keeps the roster current until live updates reconnect", async
   await other.goto("/game/does-not-exist");
   await expect(other.locator("#connection")).toContainText("Room not found");
 });
+
+test("one guest can bluff, vote and write a prompt in solo practice", async ({
+  page,
+}) => {
+  await login(page, "Iris");
+  await page.getByRole("button", { name: "Practice solo" }).click();
+  await expect(page.locator("#player-list .player")).toHaveCount(4);
+  await expect(page.locator("#giver option:checked")).toContainText("(bot)");
+  await expect(page.locator("#invite")).toBeHidden();
+  await page.getByText("Start game").click();
+  await expect(page.locator("#phase-title")).toContainText("is writing");
+  await page.reload();
+  await expect(page.locator("#picture img")).toBeVisible();
+  await submit(page, "Waves of ink below the evening sky");
+  await expect(page.locator("#actions button")).toHaveCount(4);
+  await expect(
+    page.getByText("Waves of ink below the evening sky · Your decoy"),
+  ).toBeDisabled();
+  await page.locator("#actions button:enabled").first().click();
+  await expect(page.locator("#phase-title")).toHaveText("The reveal");
+  await expect(page.locator(".original")).toContainText("(bot)");
+  await expect(page.locator("#giver option:checked")).toHaveText("Iris");
+  await page.getByText("Next round").click();
+  await expect(page.locator("#picture img")).toBeVisible();
+  await submit(page, "A little boat on a lilac sea");
+  await expect(page.locator(".original")).toContainText("A little boat on a lilac sea", {
+    timeout: 15000,
+  });
+  await expect(page.locator(".answer")).toHaveCount(4);
+  await expect(page.locator("#actions")).toContainText("Votes from");
+  await page.getByText("Exit practice").click();
+  await expect(page.locator("#cta-host")).toBeEnabled();
+});

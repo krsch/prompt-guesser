@@ -27,6 +27,7 @@ import {
   type MessageBus,
   type GameService,
 } from "./core.js";
+import { practiceBots } from "./practice.js";
 import { loginGuest, logout, requireSession, type SessionStore } from "./session.js";
 
 const MAX_JSON_BYTES = 64 * 1024;
@@ -136,14 +137,17 @@ export function createBackendApp({
   app.post("/api/games", auth, async (c) => {
     const host = sessionStore.player(c.get("playerId"));
     const gameId = createGameId();
+    const practice = c.req.query("mode") === "practice";
+    const roster = practice ? [host, ...practiceBots(host)] : [host];
 
     try {
       await gameStore.createGame({
         id: gameId,
-        players: { [host.id]: host },
+        players: Object.fromEntries(roster.map((player) => [player.id, player])),
         lobby: {
+          ...(practice ? { practice: true as const } : {}),
           host: host.id,
-          players: [host.id],
+          players: roster.map((player) => player.id),
           config: defaultConfig,
         },
       });

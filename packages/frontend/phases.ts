@@ -56,6 +56,7 @@ export function renderRound(
   self: string,
   name: (id: string) => string,
   mine: Mine | null,
+  practice: boolean,
   submit: (action: string, body: object) => Promise<void>,
 ): void {
   const area = byId("actions");
@@ -97,9 +98,15 @@ export function renderRound(
     case "prompt":
       heading(
         "Secret prompt",
-        giver ? "Create the image" : author + " is writing",
         giver
-          ? "Only you can see your prompt until the reveal."
+          ? practice
+            ? "Describe the sample image"
+            : "Create the image"
+          : author + " is writing",
+        giver
+          ? practice
+            ? "Write a secret prompt that fits this illustration. The bots will try to spot it."
+            : "Only you can see your prompt until the reveal."
           : "Get ready to write a convincing decoy.",
       );
       if (giver && mine && !mine.prompt) write(false);
@@ -143,7 +150,9 @@ export function renderRound(
       const eligible = !!mine && !giver && !mine.matched && mine.vote === null;
       heading(
         "Vote",
-        "Which prompt made this image?",
+        practice
+          ? "Which prompt did the writer choose?"
+          : "Which prompt made this image?",
         !playing
           ? "You’ll play in the next round."
           : giver

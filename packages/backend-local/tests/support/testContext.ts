@@ -4,7 +4,6 @@ import type { PublishedEvent } from "../../src/adapters/WebSocketBus.js";
 import type { EventBus } from "../../src/app.js";
 import {
   BroadcastReactor,
-  ImageGenerationReactor,
   type ImageGenerator,
   PhaseSchedulerReactor,
   GameService,
@@ -17,6 +16,7 @@ import {
   type Logger,
   type Scheduler,
 } from "../../src/core.js";
+import { LocalRoundReactor } from "../../src/practice.js";
 import { createSessionStore } from "../../src/session.js";
 
 type Waiter = {
@@ -124,7 +124,7 @@ export function createTestContext(generator?: ImageGenerator): BackendTestContex
     reactors: [
       new BroadcastReactor(),
       new PhaseSchedulerReactor(),
-      ...(generator ? [new ImageGenerationReactor(generator)] : []),
+      ...(generator ? [new LocalRoundReactor(generator)] : []),
     ],
     reactorContext: { bus, scheduler, logger },
   });

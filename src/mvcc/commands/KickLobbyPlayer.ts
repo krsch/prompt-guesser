@@ -16,6 +16,12 @@ export class KickLobbyPlayer implements GameCommand {
         error: new CommandError("Only the host may perform this action"),
       };
     const { lobby } = state;
+    if (state.lobby.practice) {
+      return {
+        kind: "rejected",
+        error: new CommandError("Solo practice has a fixed roster"),
+      };
+    }
     if (!lobby.players.includes(this.playerId)) {
       return { kind: "ok", state };
     }

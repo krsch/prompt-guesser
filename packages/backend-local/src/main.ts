@@ -17,12 +17,12 @@ import type { GameId, ImageGenerator, PhaseTimeout } from "./core.js";
 import {
   BroadcastReactor,
   GameService,
-  ImageGenerationReactor,
   InMemoryGameStore,
   PhaseSchedulerReactor,
   createGameConfig,
 } from "./core.js";
 import { createConsoleLogger } from "./logger.js";
+import { LocalRoundReactor, sampleGenerator } from "./practice.js";
 import { createSessionStore, readSession } from "./session.js";
 
 const DEFAULT_PORT = Number(process.env["PORT"] ?? 8787);
@@ -45,7 +45,7 @@ export async function startServer(): Promise<void> {
   const reactors = [
     new BroadcastReactor(),
     new PhaseSchedulerReactor(),
-    new ImageGenerationReactor(
+    new LocalRoundReactor(
       createImageGeneratorOrStub(logger, process.env["OPENAI_API_KEY"]),
     ),
   ];
@@ -176,9 +176,5 @@ function createImageGeneratorOrStub(
   }
 
   logger.warn("OPENAI_API_KEY missing; falling back to placeholder image generator");
-  return {
-    async generate(): Promise<string> {
-      return "https://dummyimage.com/1024x1024/1f2937/ffffff&text=placeholder";
-    },
-  };
+  return sampleGenerator;
 }

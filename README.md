@@ -51,6 +51,12 @@ pnpm run start
 
 Then open [http://localhost:8787](http://localhost:8787). Use `pnpm run dev` to watch and reload the backend during development. Set `PORT` or `OPENAI_API_KEY` in your environment if needed. A placeholder image generator is used when no OpenAI key is provided.
 
+### Solo practice
+
+After choosing a display name, select **Practice solo** in the lobby and press **Start game**. The first round defaults to a bot writing the prompt. Submit a bluff and vote for the original. The next round defaults to you writing the prompt. You can change the prompt giver before either round.
+
+Practice rooms have one human and three simulated players. The local server picks prompts and decoys from a list written for the bundled illustration, then casts random eligible votes. Practice always uses that illustration and makes no image generation requests, even if an API key is configured. Bots continue taking turns if you refresh. Use **Exit practice** to return to the lobby.
+
 ## Contributing
 
 1. Fork the repository and create a feature branch.

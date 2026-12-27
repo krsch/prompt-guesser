@@ -22,6 +22,12 @@ function buildApp(testContext: BackendTestContext, port = 9999): Hono {
   });
 }
 
+const json = (cookie: string, body: object): RequestInit => ({
+  method: "POST",
+  headers: { cookie, "content-type": "application/json" },
+  body: JSON.stringify(body),
+});
+
 function cookieFor(ctx: BackendTestContext, id: string, name = id): string {
   return "pg-session=" + ctx.sessionStore.create({ id, name }).id;
 }
@@ -458,11 +464,6 @@ it("keeps matches and ballots private across reconnects and reveals only after e
     b = cookieFor(ctx, "b"),
     d = cookieFor(ctx, "d");
   await joinPlayers(ctx, app, ["a", "b", "d"]);
-  const json = (cookie: string, body: object): RequestInit => ({
-    method: "POST",
-    headers: { cookie, "content-type": "application/json" },
-    body: JSON.stringify(body),
-  });
   const start = await app.request("/api/games/game-1/rounds/start", json(host, {}));
   const path = start.headers.get("Location");
   if (!path) throw new Error("Missing round path");
@@ -609,4 +610,89 @@ it("acknowledges a pending image, ignores retries and keeps skipped prompts priv
     state: { currentRound: { state: skipped } },
   });
   expect(ctx.logger.error).not.toHaveBeenCalled();
+});
+
+it("keeps practice seats fixed and runs bots without using the configured image provider", async () => {
+  vi.useFakeTimers();
+  try {
+    const generate = vi.fn(async () => "https://example.com/generated");
+    const ctx = createTestContext({ generate });
+    const app = buildApp(ctx);
+    const cookie = cookieFor(ctx, "solo", "Pip (bot)");
+    const created = await app.request("/api/games?mode=practice", {
+      method: "POST",
+      headers: { cookie },
+    });
+    expect(created.status).toBe(201);
+    const { id } = (await created.json()) as { id: string };
+    const path = "/api/games/" + id;
+    const room = await ctx.gameStore.loadGame(id);
+    expect(room.lobby.practice).toBe(true);
+    expect(room.lobby.players).toHaveLength(4);
+    expect(new Set(Object.values(room.players).map((player) => player.name)).size).toBe(
+      4,
+    );
+    const bot = room.lobby.players[1];
+    const outsider = await app.request(path + "/lobby/join", {
+      method: "POST",
+      headers: { cookie: cookieFor(ctx, "other") },
+    });
+    expect(outsider.status).toBe(400);
+    const kick = await app.request(path + "/lobby/kick", json(cookie, { playerId: bot }));
+    expect(kick.status).toBe(400);
+    await app.request(path + "/rounds/start", json(cookie, { activePlayer: bot }));
+    await vi.advanceTimersByTimeAsync(8000);
+    const round = (await ctx.gameStore.loadGame(id)).currentRound?.state;
+    expect(round?.phase).toBe("guessing");
+    expect(round?.decoys).toHaveLength(2);
+    expect(generate).not.toHaveBeenCalled();
+    const visible = (await (await app.request(path)).json()) as {
+      currentRound: { state: object };
+    };
+    expect(visible.currentRound.state).not.toHaveProperty("originalPrompt");
+    expect(visible.currentRound.state).not.toHaveProperty("decoys");
+    await app.request(
+      path + "/rounds/" + round?.id + "/decoy",
+      json(cookie, { prompt: "Golden sky" }),
+    );
+    await vi.advanceTimersByTimeAsync(8000);
+    const voting = (await ctx.gameStore.loadGame(id)).currentRound?.state;
+    expect(voting?.phase).toBe("voting");
+    expect(Object.keys(voting?.votes ?? {})).toHaveLength(2);
+    expect(voting?.votes["solo"]).toBeUndefined();
+    expect(ctx.logger.error).not.toHaveBeenCalled();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("ignores a delayed bot prompt when the host has started the next practice round", async () => {
+  vi.useFakeTimers();
+  try {
+    const ctx = createTestContext({ generate: vi.fn() });
+    const app = buildApp(ctx);
+    const cookie = cookieFor(ctx, "solo");
+    const created = await app.request("/api/games?mode=practice", {
+      method: "POST",
+      headers: { cookie },
+    });
+    const { id } = (await created.json()) as { id: string };
+    const start = "/api/games/" + id + "/rounds/start";
+    const bot = (await ctx.gameStore.loadGame(id)).lobby.players[1];
+    const first = await app.request(start, json(cookie, { activePlayer: bot }));
+    const roundId = first.headers.get("Location")?.split("/").pop();
+    if (!roundId) throw new Error("Missing round id");
+    await ctx.service.run(id, new PhaseTimeout(roundId, "prompt"));
+    await vi.advanceTimersByTimeAsync(1);
+    const second = await app.request(start, json(cookie, { activePlayer: "solo" }));
+    expect(second.status).toBe(201);
+    await vi.advanceTimersByTimeAsync(5000);
+    const current = (await ctx.gameStore.loadGame(id)).currentRound?.state;
+    expect(current?.id).not.toBe(roundId);
+    expect(current?.phase).toBe("prompt");
+    expect(current?.originalPrompt).toBeUndefined();
+    expect(ctx.logger.error).not.toHaveBeenCalled();
+  } finally {
+    vi.useRealTimers();
+  }
 });

@@ -68,3 +68,16 @@ For more background on the game rules, UX goals, and planned architecture, explo
 Use the same cookie to host (`POST /api/games`), join or leave (`POST /api/games/:gameId/lobby/join` or `leave`). These requests need no body. Display names must be unique within the lobby. Game snapshots include a `players` directory keyed by public player ID. Resolve lobby members, round participants and scores through that directory.
 
 Only the host can kick a player (`lobby/kick` with a target `playerId`) or start a round (`rounds/start` with `{}` or an `activePlayer` ID). The server takes the roster from the lobby. The session middleware supplies the acting ID for every player action, including prompt, decoy and vote submissions.
+
+### Multiplayer browser tests
+
+After installing dependencies with pnpm, install Chromium once and run the suite:
+
+```bash
+pnpm exec playwright install chromium
+pnpm test:e2e
+```
+
+Playwright runs `pnpm start` to build the frontend and start a temporary server at `http://127.0.0.1:8790` with sample images. It shuts the server down after testing. Set `CHROMIUM` to use a system Chromium executable or `GAME_URL` to target an existing test server running in sample mode.
+
+The TypeScript tests in `tests/e2e` cover a four-player round, reconnection, clock skew, browser history and guest session recovery. GitHub Actions runs them after `pnpm run ci`. On failure, look for screenshots and traces in `test-results/` or the workflow’s `playwright-failures` artifact. Open a trace with `pnpm exec playwright show-trace path/to/trace.zip`.

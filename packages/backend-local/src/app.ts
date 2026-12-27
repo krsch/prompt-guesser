@@ -40,6 +40,7 @@ export interface EventBus extends MessageBus {
 
 export interface CreateBackendAppOptions {
   readonly port: number;
+  readonly imageSource?: "generated" | "sample";
   readonly gameStore: GameStore;
   readonly bus: EventBus;
   readonly defaultConfig: GameConfig;
@@ -50,6 +51,7 @@ export interface CreateBackendAppOptions {
 
 export function createBackendApp({
   port,
+  imageSource = "generated",
   gameStore,
   bus: _bus,
   defaultConfig,
@@ -121,7 +123,11 @@ export function createBackendApp({
     },
   );
 
-  app.get("/api/session", auth, (c) => c.json(sessionStore.player(c.get("playerId"))));
+  app.get("/api/session", auth, (c) => {
+    c.header("X-Image-Source", imageSource);
+    c.header("X-Server-Time", String(Date.now()));
+    return c.json(sessionStore.player(c.get("playerId")));
+  });
   app.delete("/api/session", (c) => {
     logout(c, sessionStore);
     return c.body(null, 204);

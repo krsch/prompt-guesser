@@ -8,7 +8,7 @@ on:
 
 jobs:
   build-and-test:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
 
     steps:
@@ -31,6 +31,23 @@ jobs:
 
       - name: Run CI suite
         run: pnpm run ci
+
+      - name: Install Chromium
+        run: pnpm exec playwright install --with-deps chromium
+
+      - name: Test multiplayer gameplay and connection recovery
+        run: pnpm test:e2e
+
+      - name: Save browser failure screenshots and traces
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-failures
+          path: |
+            test-results/**/*.png
+            test-results/**/*.zip
+          if-no-files-found: ignore
+          retention-days: 7
 
       - name: Publish Vitest coverage report
         if: success()

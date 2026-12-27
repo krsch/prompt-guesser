@@ -1,87 +1,58 @@
-import { api, copyRoomCode, loadSession, setRoomCode } from "./shared.js";
-
-declare global {
-  interface Window {
-    hostRoom: () => Promise<void>;
-    copyLastRoomCode: () => Promise<void>;
-  }
+import { api, byId, message, session } from "./shared.js";
+const form = byId<HTMLFormElement>("join-form");
+const input = byId<HTMLInputElement>("room-code-input");
+const status = byId("status-line");
+const hosts = ["nav-host", "cta-host"].map((id) => byId<HTMLButtonElement>(id));
+const join = byId<HTMLButtonElement>("submit");
+function busy(value: boolean): void {
+  for (const button of [...hosts, join]) button.disabled = value;
 }
-
-const form = document.getElementById("join-form") as HTMLFormElement;
-const statusLine = document.getElementById("status-line");
-const nameInput = document.getElementById("display-name") as HTMLInputElement;
-const roomInput = document.getElementById("room-code-input") as HTMLInputElement;
-
-nameInput.readOnly = true;
-
-void init();
-
-async function init(): Promise<void> {
-  const session = await loadSession();
-  if (!session) {
-    redirectToLogin();
+async function enter(host: boolean): Promise<void> {
+  if (join.disabled) return;
+  const code = input.value.trim();
+  if (!host && !code) {
+    status.textContent = "Enter a room code.";
     return;
   }
-  nameInput.value = session.name;
-  setRoomCode("—");
+  busy(true);
+  try {
+    const game = await api<{ id: string }>(
+      host ? "/games" : "/games/" + encodeURIComponent(code) + "/lobby/join",
+      {},
+    );
+    location.assign("/game/" + encodeURIComponent(game.id));
+  } catch (error) {
+    status.textContent = message(error);
+    busy(false);
+  }
 }
-
-form.addEventListener("submit", async (event) => {
+for (const button of hosts) button.onclick = (): Promise<void> => enter(true);
+form.onsubmit = (event): void => {
   event.preventDefault();
-  await joinExisting();
+  void enter(false);
+};
+input.value = new URL(location.href).searchParams.get("room") ?? "";
+if (input.value) status.textContent = "You’ve been invited. Join when ready.";
+byId<HTMLAnchorElement>("new-guest").onclick = (event): void => {
+  event.preventDefault();
+  const next =
+    "/lobby" +
+    (input.value.trim() ? "?room=" + encodeURIComponent(input.value.trim()) : "");
+  location.assign("/login?next=" + encodeURIComponent(next));
+};
+function restore(): void {
+  busy(true);
+  void session()
+    .then((player) => {
+      if (!player) return;
+      byId<HTMLInputElement>("display-name").value = player.name;
+      busy(false);
+    })
+    .catch((error) => {
+      status.textContent = message(error) + " Reload to retry.";
+    });
+}
+window.addEventListener("pageshow", (event) => {
+  if (event.persisted) restore();
 });
-
-// Expose functions for inline onclick handlers.
-window.hostRoom = hostRoom;
-window.copyLastRoomCode = copyLastRoomCode;
-
-async function hostRoom(): Promise<void> {
-  try {
-    const game = await api("/games", {
-      method: "POST",
-    });
-    setRoomCode(game.id);
-    setStatus(`Created game ${game.id}. Redirecting…`);
-    window.location.href = `/game/${encodeURIComponent(game.id)}`;
-  } catch (error) {
-    setStatus(`Could not create game: ${(error as Error).message}`);
-  }
-}
-
-async function joinExisting(): Promise<void> {
-  const code = roomInput.value.trim();
-  if (!code) {
-    setStatus("Enter a room code.");
-    return;
-  }
-
-  try {
-    await api(`/games/${encodeURIComponent(code)}/lobby/join`, {
-      method: "POST",
-    });
-    setRoomCode(code);
-    setStatus(`Joined ${code}. Redirecting…`);
-    window.location.href = `/game/${encodeURIComponent(code)}`;
-  } catch (error) {
-    setStatus(`Could not join: ${(error as Error).message}`);
-  }
-}
-
-async function copyLastRoomCode(): Promise<void> {
-  try {
-    await copyRoomCode();
-    setStatus("Copied last room code (after you join or host).");
-  } catch (error) {
-    setStatus((error as Error)?.message ?? "Clipboard not available.");
-  }
-}
-
-function redirectToLogin(): void {
-  const url = new URL("/login", window.location.origin);
-  url.searchParams.set("next", window.location.pathname);
-  window.location.replace(url.toString());
-}
-
-function setStatus(message: string): void {
-  if (statusLine) statusLine.textContent = message;
-}
+restore();

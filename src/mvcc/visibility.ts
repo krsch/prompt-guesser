@@ -12,6 +12,7 @@ export interface VisibleRoundState {
   readonly players: RoundState["players"];
   readonly activePlayer: RoundState["activePlayer"];
   readonly phase: RoundState["phase"];
+  readonly promptStartedAt?: number;
   readonly imageUrl?: RoundState["imageUrl"];
   readonly ballot?: readonly { readonly index: number; readonly text: string }[];
   readonly options?: readonly Option[];
@@ -55,6 +56,7 @@ function projectVisibleRound(round: RoundState): VisibleRoundState {
   const { id, players, activePlayer, phase, imageUrl, scores } = round;
 
   const base = { id, players, activePlayer, phase, imageUrl };
+  if (phase === "prompt") return { ...base, promptStartedAt: round.startedAt };
   if (round.phase === "finished" && round.outcome === "skipped")
     return { ...base, outcome: round.outcome, reason: round.reason, scores };
   if (round.phase === "finished")

@@ -7,8 +7,8 @@ const rootDir = fileURLToPath(new URL(".", import.meta.url));
 const outDir = fileURLToPath(new URL("./dist", import.meta.url));
 const watchMode = process.argv.includes("--watch");
 
-const staticFiles = ["lobby.html", "game.html", "login.html", "styles.css"];
-const entryPoints = ["lobby.ts", "game.ts", "shared.js", "ballot.ts"];
+const staticFiles = ["lobby.html", "game.html", "login.html", "styles.css", "sample.svg"];
+const entryPoints = ["lobby.ts", "game.ts", "login.ts"];
 
 async function main() {
   await rm(outDir, { recursive: true, force: true });
@@ -21,7 +21,7 @@ async function main() {
     format: "esm",
     sourcemap: true,
     target: "es2022",
-    bundle: false,
+    bundle: true,
   };
 
   if (watchMode) {

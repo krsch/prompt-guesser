@@ -58,6 +58,7 @@ export async function startServer(): Promise<void> {
 
   const app = createBackendApp({
     port: DEFAULT_PORT,
+    imageSource: process.env["OPENAI_API_KEY"] ? "generated" : "sample",
     gameStore,
     bus,
     defaultConfig: config,

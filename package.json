@@ -16,6 +16,7 @@
     "start": "pnpm --filter @prompt-guesser/backend-local start",
     "dev": "concurrently \"pnpm --filter @prompt-guesser/backend-local dev\" \"pnpm --filter @prompt-guesser/frontend dev\"",
     "test": "vitest run",
+    "test:e2e": "playwright test",
     "test:coverage": "vitest run --coverage",
     "test:watch": "vitest --watch",
     "lint": "tsc --noEmit && eslint .",
@@ -39,6 +40,7 @@
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@playwright/test": "1.62.0",
     "@types/node": "^22.20.8",
     "@typescript-eslint/eslint-plugin": "^8.76.0",
     "@typescript-eslint/parser": "^8.76.0",

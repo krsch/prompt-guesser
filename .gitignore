@@ -26,3 +26,7 @@ Thumbs.db
 .tmp/
 .cache/
 /.pnpm-store
+
+# Playwright failure artifacts
+/test-results/
+/playwright-report/

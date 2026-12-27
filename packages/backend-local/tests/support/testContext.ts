@@ -2,8 +2,10 @@ import { vi } from "vitest";
 
 import type { PublishedEvent } from "../../src/adapters/WebSocketBus.js";
 import type { EventBus } from "../../src/app.js";
+import { BotReactor } from "../../src/bots.js";
 import {
   BroadcastReactor,
+  ImageGenerationReactor,
   type ImageGenerator,
   PhaseSchedulerReactor,
   GameService,
@@ -16,7 +18,6 @@ import {
   type Logger,
   type Scheduler,
 } from "../../src/core.js";
-import { LocalRoundReactor } from "../../src/practice.js";
 import { createSessionStore } from "../../src/session.js";
 
 type Waiter = {
@@ -98,7 +99,10 @@ export interface BackendTestContext {
   readonly sessionStore: ReturnType<typeof createSessionStore>;
 }
 
-export function createTestContext(generator?: ImageGenerator): BackendTestContext {
+export function createTestContext(
+  generator?: ImageGenerator,
+  bots = new BotReactor(),
+): BackendTestContext {
   const config = createGameConfig({
     promptDurationMs: 10_000,
     guessingDurationMs: 20_000,
@@ -124,7 +128,8 @@ export function createTestContext(generator?: ImageGenerator): BackendTestContex
     reactors: [
       new BroadcastReactor(),
       new PhaseSchedulerReactor(),
-      ...(generator ? [new LocalRoundReactor(generator)] : []),
+      bots,
+      ...(generator ? [new ImageGenerationReactor(generator)] : []),
     ],
     reactorContext: { bus, scheduler, logger },
   });

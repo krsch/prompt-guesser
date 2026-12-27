@@ -38,15 +38,13 @@ export function picture(url: string | undefined, sample: boolean): void {
   box.replaceChildren();
   if (!url) return;
   const image = node("img");
-  image.alt = sample
-    ? "A sailboat on a mountain lake under a pink moon"
-    : "Image for this round";
+  image.alt = "Image for this round";
   image.onerror = (): void =>
     box.replaceChildren(
       node("p", "Image unavailable."),
       button("Retry image", () => picture(url, sample)),
     );
-  image.src = sample ? "/sample.svg" : url;
+  image.src = url;
   box.append(image);
   if (sample) box.append(node("small", "Sample image · Local mode"));
 }
@@ -56,7 +54,6 @@ export function renderRound(
   self: string,
   name: (id: string) => string,
   mine: Mine | null,
-  practice: boolean,
   submit: (action: string, body: object) => Promise<void>,
 ): void {
   const area = byId("actions");
@@ -98,15 +95,9 @@ export function renderRound(
     case "prompt":
       heading(
         "Secret prompt",
+        giver ? "Create the image" : author + " is writing",
         giver
-          ? practice
-            ? "Write your secret prompt"
-            : "Create the image"
-          : author + " is writing",
-        giver
-          ? practice
-            ? "Describe any scene. After you submit, practice mode shows a fixed sample image."
-            : "Only you can see your prompt until the reveal."
+          ? "Only you can see your prompt until the reveal."
           : "Get ready to write a convincing decoy.",
       );
       if (giver && mine && !mine.prompt) write(false);
@@ -114,18 +105,14 @@ export function renderRound(
     case "generating":
       heading(
         "Prompt received",
-        practice ? "Loading the sample image…" : "Creating the image…",
+        "Creating the image…",
         "Decoy submissions open as soon as the image is ready.",
       );
       break;
     case "guessing": {
       heading(
         "Decoys",
-        giver
-          ? practice
-            ? "Sample image ready"
-            : "Your image is ready"
-          : "Bluff your friends",
+        giver ? "Your image is ready" : "Bluff your friends",
         !playing
           ? "You’ll play in the next round."
           : giver
@@ -154,9 +141,7 @@ export function renderRound(
       const eligible = !!mine && !giver && !mine.matched && mine.vote === null;
       heading(
         "Vote",
-        practice
-          ? "Which prompt did the writer choose?"
-          : "Which prompt made this image?",
+        "Which prompt made this image?",
         !playing
           ? "You’ll play in the next round."
           : giver

@@ -1,4 +1,4 @@
-import { cp, mkdir, rm } from "node:fs/promises";
+import { cp, mkdir, rm, readdir } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 
 import { build, context } from "esbuild";
@@ -7,7 +7,15 @@ const rootDir = fileURLToPath(new URL(".", import.meta.url));
 const outDir = fileURLToPath(new URL("./dist", import.meta.url));
 const watchMode = process.argv.includes("--watch");
 
-const staticFiles = ["lobby.html", "game.html", "login.html", "styles.css", "sample.svg"];
+const staticFiles = [
+  "lobby.html",
+  "game.html",
+  "login.html",
+  "styles.css",
+  ...(await readdir(new URL("./samples", import.meta.url)))
+    .filter((file) => file.endsWith(".svg"))
+    .map((file) => "samples/" + file),
+];
 const entryPoints = ["lobby.ts", "game.ts", "login.ts"];
 
 async function main() {

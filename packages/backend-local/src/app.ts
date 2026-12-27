@@ -10,6 +10,7 @@ import { asDomainError } from "@prompt-guesser/core/mvcc/errors.js";
 import { privateRound } from "@prompt-guesser/core/mvcc/visibility.js";
 
 import type { PublishedEvent } from "./adapters/WebSocketBus.js";
+import { AddBot, newBot } from "./bots.js";
 import {
   JoinLobby,
   KickLobbyPlayer,
@@ -27,7 +28,6 @@ import {
   type MessageBus,
   type GameService,
 } from "./core.js";
-import { practiceBots } from "./practice.js";
 import { loginGuest, logout, requireSession, type SessionStore } from "./session.js";
 
 const MAX_JSON_BYTES = 64 * 1024;
@@ -137,15 +137,16 @@ export function createBackendApp({
   app.post("/api/games", auth, async (c) => {
     const host = sessionStore.player(c.get("playerId"));
     const gameId = createGameId();
-    const practice = c.req.query("mode") === "practice";
-    const roster = practice ? [host, ...practiceBots(host)] : [host];
+    let roster = [host];
+    if (c.req.query("mode") === "quick") {
+      for (let i = 0; i < 3; i++) roster = [...roster, newBot(roster)];
+    }
 
     try {
       await gameStore.createGame({
         id: gameId,
         players: Object.fromEntries(roster.map((player) => [player.id, player])),
         lobby: {
-          ...(practice ? { practice: true as const } : {}),
           host: host.id,
           players: roster.map((player) => player.id),
           config: defaultConfig,
@@ -215,6 +216,21 @@ export function createBackendApp({
         return c.json(visible);
       } catch (error) {
         return respondWithMappedError(c, error, logger, { action: "leave_lobby" });
+      }
+    },
+  );
+
+  app.post(
+    "/api/games/:gameId/lobby/bot",
+    auth,
+    sValidator("param", gameParamsSchema, handleValidationFailure),
+    async (c) => {
+      const { gameId } = c.req.valid("param");
+      try {
+        await service.run(gameId, new AddBot(c.get("playerId")));
+        return c.json(projectVisibleState(await gameStore.loadGame(gameId)));
+      } catch (error) {
+        return respondWithMappedError(c, error, logger, { action: "add_bot" });
       }
     },
   );

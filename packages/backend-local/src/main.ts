@@ -13,16 +13,18 @@ import { OpenAIImageGenerator } from "./adapters/OpenAIImageGenerator.js";
 import { RealScheduler } from "./adapters/RealScheduler.js";
 import { WebSocketBus } from "./adapters/WebSocketBus.js";
 import { createBackendApp } from "./app.js";
+import { BotReactor } from "./bots.js";
 import type { GameId, ImageGenerator, PhaseTimeout } from "./core.js";
 import {
   BroadcastReactor,
   GameService,
+  ImageGenerationReactor,
   InMemoryGameStore,
   PhaseSchedulerReactor,
   createGameConfig,
 } from "./core.js";
 import { createConsoleLogger } from "./logger.js";
-import { LocalRoundReactor, sampleGenerator } from "./practice.js";
+import { SampleGenerator } from "./samples.js";
 import { createSessionStore, readSession } from "./session.js";
 
 const DEFAULT_PORT = Number(process.env["PORT"] ?? 8787);
@@ -45,7 +47,8 @@ export async function startServer(): Promise<void> {
   const reactors = [
     new BroadcastReactor(),
     new PhaseSchedulerReactor(),
-    new LocalRoundReactor(
+    new BotReactor(Number(process.env["BOT_MISS_RATE"] ?? 0)),
+    new ImageGenerationReactor(
       createImageGeneratorOrStub(logger, process.env["OPENAI_API_KEY"]),
     ),
   ];
@@ -175,6 +178,6 @@ function createImageGeneratorOrStub(
     return new OpenAIImageGenerator({ apiKey, logger });
   }
 
-  logger.warn("OPENAI_API_KEY missing; falling back to placeholder image generator");
-  return sampleGenerator;
+  logger.info("Using bundled sample images");
+  return new SampleGenerator(Number(process.env["SAMPLE_IMAGE_DELAY_MS"] ?? 3000));
 }

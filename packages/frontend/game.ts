@@ -81,11 +81,8 @@ function room({ id: self, now, sample }: Session): void {
     if (latest && !latest.lobby.players.includes(self)) status.replaceChildren();
     latest = game;
     const { lobby } = game;
-    const practice = lobby.practice === true;
-    byId("room-code").textContent = practice ? "Solo practice" : code;
-    byId("sharing").hidden = practice;
-    byId("exit-practice").hidden = !practice;
-    const name = (id: string): string => game.players[id]?.name ?? "Unknown";
+    const name = (id: string): string =>
+      (game.players[id]?.name ?? "Unknown") + (game.players[id]?.bot ? " (bot)" : "");
     const round = game.currentRound?.state;
     const host = self === lobby.host;
     const between = !round || round.phase === "finished" || round.phase === "failed";
@@ -148,13 +145,9 @@ function room({ id: self, now, sample }: Session): void {
       } else {
         const selected = select.value;
         select.replaceChildren(...lobby.players.map((id) => new Option(name(id), id)));
-        if (practice) {
-          // Let the guest bluff first, then offer the other role after each round.
-          select.value =
-            round && round.activePlayer !== self
-              ? self
-              : (lobby.players.find((id) => id !== self) ?? self);
-        } else if (lobby.players.includes(selected)) select.value = selected;
+        if (lobby.players.includes(selected)) select.value = selected;
+        else if (!selected && !round)
+          select.value = lobby.players.find((id) => game.players[id]?.bot) ?? self;
         const label = node("label", "Prompt giver", "field");
         label.append(select);
         const start = button(
@@ -170,36 +163,32 @@ function room({ id: self, now, sample }: Session): void {
               "p",
               "Need " +
                 (3 - lobby.players.length) +
-                " more to start. Invite friends with the link above.",
+                " more to start. Invite friends or add bots below.",
             ),
           );
-        if (!practice) {
-          const manage = node("details");
-          manage.append(node("summary", "Manage players"));
-          for (const id of lobby.players.filter((id) => id !== self)) {
-            const kick = button(
-              "Kick " + name(id),
-              () => {
-                if (confirm("Remove " + name(id) + " from this room?"))
-                  void command("/lobby/kick", { playerId: id }, kick);
-              },
-              "ghost",
-            );
-            manage.append(kick);
-          }
-          if (lobby.players.length > 1) leave.append(manage);
+        const add = button("Add bot", () => command("/lobby/bot", {}, add));
+        add.disabled = lobby.players.length >= 6;
+        leave.append(add);
+        const manage = node("details");
+        manage.append(node("summary", "Manage players"));
+        for (const id of lobby.players.filter((id) => id !== self)) {
+          const kick = button(
+            (game.players[id]?.bot ? "Remove " : "Kick ") + name(id),
+            () => {
+              if (
+                game.players[id]?.bot ||
+                confirm("Remove " + name(id) + " from this room?")
+              )
+                void command("/lobby/kick", { playerId: id }, kick);
+            },
+            "ghost",
+          );
+          manage.append(kick);
         }
+        if (lobby.players.length > 1) leave.append(manage);
       }
     }
     if (!round) {
-      if (practice) {
-        heading(
-          "Practice",
-          "Play against three bots",
-          "Choose a bot to write the secret prompt so you can bluff and vote, or pick yourself to write it. Every round uses the same sample image.",
-        );
-        return;
-      }
       heading(
         "Lobby",
         host ? "Gather your friends" : "Waiting for " + name(lobby.host),
@@ -218,11 +207,11 @@ function room({ id: self, now, sample }: Session): void {
         ? undefined
         : round.promptStartedAt + lobby.config.promptDurationMs,
     );
-    picture(round.imageUrl, practice || sample);
+    picture(round.imageUrl, sample);
     const endpoint = path + "/rounds/" + encodeURIComponent(round.id);
     const show = (mine: Mine | null): void => {
       if (current !== version) return;
-      renderRound(round, self, name, mine, practice, async (action, body) => {
+      renderRound(round, self, name, mine, async (action, body) => {
         errorBox.hidden = true;
         try {
           show(await api<Mine>(endpoint + "/" + action, body));

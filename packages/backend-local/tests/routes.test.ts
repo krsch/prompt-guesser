@@ -5,8 +5,10 @@ import { ConflictError } from "@prompt-guesser/core/mvcc/errors.js";
 import { StateFailureError } from "@prompt-guesser/core/mvcc/errors.js";
 
 import { createBackendApp } from "../src/app.js";
+import { BotReactor } from "../src/bots.js";
 import { SetRoundImage, PhaseTimeout } from "../src/core.js";
 import type { GameId, GameService } from "../src/core.js";
+import { SampleGenerator, scenes } from "../src/samples.js";
 import type { BackendTestContext } from "./support/testContext.js";
 import { createTestContext } from "./support/testContext.js";
 
@@ -612,67 +614,118 @@ it("acknowledges a pending image, ignores retries and keeps skipped prompts priv
   expect(ctx.logger.error).not.toHaveBeenCalled();
 });
 
-it("keeps practice seats fixed and runs bots without using the configured image provider", async () => {
+it("lets only the host add bots, keeps seats distinct and accepts real guests", async () => {
+  const ctx = createTestContext();
+  const app = buildApp(ctx);
+  const host = cookieFor(ctx, "host", "Host");
+  const human = cookieFor(ctx, "human", "Pip");
+  const path = "/api/games/game-1/lobby/";
+  expect((await app.request(path + "join", json(human, {}))).status).toBe(200);
+  expect((await app.request(path + "bot", json(human, {}))).status).toBe(400);
+  for (let n = 0; n < 4; n++)
+    expect((await app.request(path + "bot", json(host, {}))).status).toBe(200);
+  expect((await app.request(path + "bot", json(host, {}))).status).toBe(400);
+  const room = await ctx.gameStore.loadGame(ctx.gameId);
+  expect(room.lobby.players).toHaveLength(6);
+  expect(new Set(Object.values(room.players).map((p) => p.name)).size).toBe(6);
+  expect(Object.values(room.players).filter((p) => p.bot)).toHaveLength(4);
+  expect(room.players["human"]?.bot).toBeUndefined();
+  const bot = room.lobby.players[2];
+  expect((await app.request(path + "kick", json(host, { playerId: bot }))).status).toBe(
+    200,
+  );
+  await app.request("/api/games/game-1/rounds/start", json(host, {}));
+  expect((await app.request(path + "bot", json(host, {}))).status).toBe(400);
+});
+
+it("uses the configured generator, handles matches and shared decoys, and waits for the human", async () => {
   vi.useFakeTimers();
   try {
-    const generate = vi.fn(async () => "https://example.com/generated");
-    const ctx = createTestContext({ generate });
+    // Always pick the first caption. Both guessers match, then share a replacement.
+    const generate = vi.fn(async () => scenes[0].url);
+    const ctx = createTestContext({ generate }, new BotReactor(0, () => 0));
     const app = buildApp(ctx);
-    const cookie = cookieFor(ctx, "solo", "Pip (bot)");
-    const created = await app.request("/api/games?mode=practice", {
-      method: "POST",
-      headers: { cookie },
-    });
-    expect(created.status).toBe(201);
+    const cookie = cookieFor(ctx, "solo");
+    const created = await app.request("/api/games?mode=quick", json(cookie, {}));
     const { id } = (await created.json()) as { id: string };
-    const path = "/api/games/" + id;
     const room = await ctx.gameStore.loadGame(id);
-    expect(room.lobby.practice).toBe(true);
     expect(room.lobby.players).toHaveLength(4);
-    expect(new Set(Object.values(room.players).map((player) => player.name)).size).toBe(
-      4,
-    );
-    const bot = room.lobby.players[1];
-    const outsider = await app.request(path + "/lobby/join", {
-      method: "POST",
-      headers: { cookie: cookieFor(ctx, "other") },
-    });
-    expect(outsider.status).toBe(400);
-    const kick = await app.request(path + "/lobby/kick", json(cookie, { playerId: bot }));
-    expect(kick.status).toBe(400);
-    await app.request(path + "/rounds/start", json(cookie, { activePlayer: bot }));
-    await vi.advanceTimersByTimeAsync(8000);
+    const [, giver, ...bots] = room.lobby.players;
+    const path = "/api/games/" + id + "/rounds/";
+    await app.request(path + "start", json(cookie, { activePlayer: giver }));
+    await vi.advanceTimersByTimeAsync(15000);
+    expect(generate).toHaveBeenCalledExactlyOnceWith(scenes[0].prompts[0]);
     const round = (await ctx.gameStore.loadGame(id)).currentRound?.state;
     expect(round?.phase).toBe("guessing");
-    expect(round?.decoys).toHaveLength(2);
-    expect(generate).not.toHaveBeenCalled();
-    const visible = (await (await app.request(path)).json()) as {
-      currentRound: { state: object };
-    };
-    expect(visible.currentRound.state).not.toHaveProperty("originalPrompt");
-    expect(visible.currentRound.state).not.toHaveProperty("decoys");
-    await app.request(
-      path + "/rounds/" + round?.id + "/decoy",
-      json(cookie, { prompt: "Golden sky" }),
-    );
-    await vi.advanceTimersByTimeAsync(8000);
+    expect(Object.keys(round?.matches ?? {})).toEqual(bots);
+    expect(round?.decoys.map((d) => d.text)).toEqual([
+      scenes[0].prompts[1],
+      scenes[0].prompts[1],
+    ]);
+    const visible = await (await app.request(path + round?.id)).json();
+    expect(visible).not.toHaveProperty("matches");
+    expect(visible).not.toHaveProperty("decoys");
+    await app.request(path + round?.id + "/decoy", json(cookie, { prompt: "My bluff" }));
+    await vi.advanceTimersByTimeAsync(10000);
     const voting = (await ctx.gameStore.loadGame(id)).currentRound?.state;
     expect(voting?.phase).toBe("voting");
-    expect(Object.keys(voting?.votes ?? {})).toHaveLength(2);
-    expect(voting?.votes["solo"]).toBeUndefined();
+    expect(voting?.votes).toEqual({});
     expect(ctx.logger.error).not.toHaveBeenCalled();
   } finally {
     vi.useRealTimers();
   }
 });
 
-it("ignores a delayed bot prompt when the host has started the next practice round", async () => {
+it("lets the normal deadline handle an inactive bot", async () => {
+  vi.useFakeTimers();
+  try {
+    const ctx = createTestContext(undefined, new BotReactor(1));
+    const app = buildApp(ctx);
+    const cookie = cookieFor(ctx, "host", "Host");
+    const path = "/api/games/game-1/";
+    await app.request(path + "lobby/bot", json(cookie, {}));
+    await joinPlayers(ctx, app, ["a"]);
+    const bot = (await ctx.gameStore.loadGame(ctx.gameId)).lobby.players[1];
+    await app.request(path + "rounds/start", json(cookie, { activePlayer: bot }));
+    await vi.advanceTimersByTimeAsync(10000);
+    const current = (await ctx.gameStore.loadGame(ctx.gameId)).currentRound;
+    if (!current) throw new Error("Missing round");
+    expect(current.state.phase).toBe("prompt");
+    await ctx.service.run(ctx.gameId, new PhaseTimeout(current.id, "prompt"));
+    expect((await ctx.gameStore.loadGame(ctx.gameId)).currentRound?.state).toMatchObject({
+      outcome: "skipped",
+      reason: "prompt_timeout",
+    });
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("selects matching sample illustrations and honors the configured delay", async () => {
+  vi.useFakeTimers();
+  try {
+    const generator = new SampleGenerator(2000);
+    const ready = vi.fn();
+    const images = Promise.all(
+      scenes.map((scene) => generator.generate(scene.prompts[0])),
+    );
+    void images.then(ready);
+    await vi.advanceTimersByTimeAsync(1999);
+    expect(ready).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(await images).toEqual(scenes.map((scene) => scene.url));
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("ignores a delayed bot prompt when the host has started the next round", async () => {
   vi.useFakeTimers();
   try {
     const ctx = createTestContext({ generate: vi.fn() });
     const app = buildApp(ctx);
     const cookie = cookieFor(ctx, "solo");
-    const created = await app.request("/api/games?mode=practice", {
+    const created = await app.request("/api/games?mode=quick", {
       method: "POST",
       headers: { cookie },
     });
@@ -686,7 +739,7 @@ it("ignores a delayed bot prompt when the host has started the next practice rou
     await vi.advanceTimersByTimeAsync(1);
     const second = await app.request(start, json(cookie, { activePlayer: "solo" }));
     expect(second.status).toBe(201);
-    await vi.advanceTimersByTimeAsync(5000);
+    await vi.advanceTimersByTimeAsync(10000);
     const current = (await ctx.gameStore.loadGame(id)).currentRound?.state;
     expect(current?.id).not.toBe(roundId);
     expect(current?.phase).toBe("prompt");

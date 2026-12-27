@@ -3,6 +3,10 @@ import { caseFold } from "unicode-case-folding";
 import { StateFailureError } from "./errors.js";
 import type { PlayerId, RoundState } from "./types.js";
 
+export function validImageUrl(url: string): boolean {
+  return /^https?:\/\//.test(url) || /^\/samples\/[a-z]+\.svg$/.test(url);
+}
+
 export function comparisonKey(text: string): string {
   return caseFold(text.normalize("NFC"))
     .replace(/\p{P}/gu, "")
@@ -92,7 +96,7 @@ export function assertValidRoundState(state: RoundState): void {
       Object.keys(state.votes).length
     )
       fail("unexpected data before image");
-  } else if (!state.imageUrl || !/^https?:\/\//.test(state.imageUrl))
+  } else if (!state.imageUrl || !validImageUrl(state.imageUrl))
     fail("missing or invalid image URL");
   if (state.phase === "prompt" || (skipped && state.reason === "prompt_timeout")) {
     if (state.originalPrompt !== undefined) fail("unexpected original prompt");

@@ -7,7 +7,6 @@ export type PlayerId = string;
 export type TimePoint = number;
 
 export interface LobbyState {
-  readonly practice?: true;
   readonly host: PlayerId;
   readonly players: readonly PlayerId[];
   readonly config: GameConfig;
@@ -99,6 +98,7 @@ export type RoundState =
 export type RoundPhase = RoundState["phase"];
 
 export interface Player {
+  readonly bot?: true;
   readonly id: PlayerId;
   readonly name: string;
 }

@@ -16,12 +16,6 @@ export class JoinLobby implements GameCommand {
       return { kind: "ok", state };
     }
 
-    if (state.lobby.practice) {
-      return {
-        kind: "rejected",
-        error: new CommandError("Solo practice has a fixed roster"),
-      };
-    }
     if (players.some((id) => state.players[id]?.name === this.player.name)) {
       return { kind: "rejected", error: new CommandError("Display name already in use") };
     }

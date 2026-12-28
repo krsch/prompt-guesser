@@ -6,9 +6,10 @@ import type {
   GameReactor,
   GameReactorContext,
 } from "@prompt-guesser/core/mvcc/reactors.js";
-import { ballot, comparisonKey, matched } from "@prompt-guesser/core/mvcc/rules.js";
+import { ballot, matched } from "@prompt-guesser/core/mvcc/rules.js";
 import type { CommandResult, GameCommand } from "@prompt-guesser/core/mvcc/types.js";
 
+import { CaptionStrategy, type BotStrategy } from "./botStrategy.js";
 import {
   JoinLobby,
   SubmitDecoy,
@@ -17,7 +18,6 @@ import {
   type GameState,
   type Player,
 } from "./core.js";
-import { pick, relevance, scenes } from "./samples.js";
 
 export function newBot(players: readonly Player[]): Player {
   const names = ["Pip", "Sage", "Kit", "Rory", "Jun", "Nova", "Fern"];
@@ -54,6 +54,7 @@ export class BotReactor implements GameReactor {
   constructor(
     private readonly missRate = 0,
     private readonly random: () => number = Math.random,
+    private readonly strategy: BotStrategy = new CaptionStrategy(random),
   ) {
     if (!(missRate >= 0 && missRate <= 1))
       throw new Error("BOT_MISS_RATE must be between 0 and 1");
@@ -83,22 +84,18 @@ export class BotReactor implements GameReactor {
       );
     };
     if (round.phase === "prompt" && entered && bots.includes(round.activePlayer)) {
-      const scene = pick(
-        scenes.filter((candidate) => candidate.url !== previous?.imageUrl),
-        this.random,
-      );
       schedule(
         new SubmitPrompt(
           round.id,
           round.activePlayer,
-          pick<string>(scene.prompts, this.random),
+          this.strategy.prompt(previous?.imageUrl),
         ),
         4000,
         9500,
       );
     }
     if (round.phase !== "guessing" && round.phase !== "voting") return;
-    const scene = scenes.find((candidate) => candidate.url === round.imageUrl);
+
     const guessers = bots.filter((id) => id !== round.activePlayer);
     if (round.phase === "guessing") {
       // Independent draws allow duplicate decoys and exact matches. Only the
@@ -106,14 +103,12 @@ export class BotReactor implements GameReactor {
       for (const id of guessers) {
         const justMatched = matched(round, id) && previous && !matched(previous, id);
         if (!entered && !justMatched) continue;
-        const pool: readonly string[] =
-          scene?.prompts ?? pick(scenes, this.random).prompts;
-        const ownMatch = round.matches[id];
-        const candidates = ownMatch
-          ? pool.filter((text) => comparisonKey(text) !== comparisonKey(ownMatch))
-          : pool;
         schedule(
-          new SubmitDecoy(round.id, id, pick(candidates, this.random)),
+          new SubmitDecoy(
+            round.id,
+            id,
+            this.strategy.decoy(round.imageUrl, round.matches[id]),
+          ),
           4500,
           14000,
         );
@@ -123,16 +118,14 @@ export class BotReactor implements GameReactor {
       const options = ballot(round).map((option, index) => ({ ...option, index }));
       for (const id of guessers) {
         if (matched(round, id)) continue;
-        const choices = options.filter((option) => !option.authors.includes(id));
-        // Favor recognizable subjects with some variation. Never inspect which
-        // option belongs to the giver.
-        const weighted = choices.flatMap((choice) =>
-          Array.from(
-            { length: 1 + relevance(choice.text, scene?.keywords ?? []) },
-            () => choice.index,
-          ),
+        const choices = options
+          .filter((option) => !option.authors.includes(id))
+          .map(({ text, index }) => ({ text, index }));
+        schedule(
+          new SubmitVote(round.id, id, this.strategy.vote(round.imageUrl, choices)),
+          3000,
+          9500,
         );
-        schedule(new SubmitVote(round.id, id, pick(weighted, this.random)), 3000, 9500);
       }
     }
   }

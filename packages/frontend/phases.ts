@@ -32,13 +32,32 @@ export function heading(label: string, title: string, description: string): void
   byId("phase-title").textContent = title;
   byId("description").textContent = description;
 }
+const descriptions = new Map([
+  [
+    "/samples/lake.svg",
+    "A white sailboat on still water, with purple mountains and a large pink moon behind it.",
+  ],
+  [
+    "/samples/coast.svg",
+    "Birds fly above waves and a striped lighthouse on a rocky shore at sunset.",
+  ],
+  [
+    "/samples/cabin.svg",
+    "A red cabin among snow-covered evergreens beneath green northern lights.",
+  ],
+  [
+    "/samples/desert.svg",
+    "Two striped hot air balloons float above orange dunes, cacti and distant mesas.",
+  ],
+]);
+
 export function picture(url: string | undefined, sample: boolean): void {
   const box = byId("picture");
   box.hidden = !url;
   box.replaceChildren();
   if (!url) return;
   const image = node("img");
-  image.alt = "Image for this round";
+  image.alt = descriptions.get(url) ?? "Image for this round";
   image.onerror = (): void =>
     box.replaceChildren(
       node("p", "Image unavailable."),

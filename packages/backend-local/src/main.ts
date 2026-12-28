@@ -28,7 +28,9 @@ import { SampleGenerator } from "./samples.js";
 import { createSessionStore, readSession } from "./session.js";
 
 const DEFAULT_PORT = Number(process.env["PORT"] ?? 8787);
-export async function startServer(): Promise<void> {
+export async function startServer(
+  bots = new BotReactor(Number(process.env["BOT_MISS_RATE"] ?? 0)),
+): Promise<void> {
   const logger = createConsoleLogger("backend-local");
   const bus = new WebSocketBus(logger);
   const config = createGameConfig();
@@ -47,7 +49,7 @@ export async function startServer(): Promise<void> {
   const reactors = [
     new BroadcastReactor(),
     new PhaseSchedulerReactor(),
-    new BotReactor(Number(process.env["BOT_MISS_RATE"] ?? 0)),
+    bots,
     new ImageGenerationReactor(
       createImageGeneratorOrStub(logger, process.env["OPENAI_API_KEY"]),
     ),
@@ -163,11 +165,6 @@ function resolveFrontendPath(): string | null {
   }
   return null;
 }
-
-void startServer().catch((error) => {
-  createConsoleLogger("backend-local").error("Failed to start backend", { error });
-  process.exit(1);
-});
 
 function createImageGeneratorOrStub(
   logger: ReturnType<typeof createConsoleLogger>,

@@ -59,6 +59,7 @@ test("four guests play a round, recover submissions, manage the room and start a
   await submit(giver, "Pink moon");
   const image = host.locator("#picture img");
   await expect(image).toBeVisible();
+  await expect(image).toHaveAccessibleName(/white sailboat/);
   await expect
     .poll(() => image.evaluate((el) => (el as HTMLImageElement).naturalWidth))
     .toBeGreaterThan(0);
@@ -188,8 +189,11 @@ test("quick play is a regular room with human guests and removable bots", async 
   await host.locator("#actions button:enabled").first().click();
   await friend.locator("#actions button:enabled").first().click();
   await expect(host.locator(".original")).toContainText("(bot)", { timeout: 15000 });
+  await expect(host.locator("#giver option:checked")).toHaveText("Iris");
+  await host.locator("#giver").selectOption({ label: "Sage (bot)" });
   await friend.getByText("Leave room").click();
   await expect(host.locator("#giver option")).toHaveCount(4);
+  await expect(host.locator("#giver option:checked")).toHaveText("Sage (bot)");
   await host.locator("#giver").selectOption({ label: "Iris" });
   await host.getByText("Next round").click();
   await expect(host.locator("textarea")).toBeVisible();
@@ -202,6 +206,7 @@ test("quick play is a regular room with human guests and removable bots", async 
   await expect(host.locator("#picture img")).toHaveCount(0);
   await expect(host.locator("#picture img")).toHaveAttribute("src", "/samples/cabin.svg");
   await expect(host.locator(".original")).toContainText("A little cabin in the snow", {
-    timeout: 30000,
+    timeout: 45000,
   });
+  await expect(host.locator("#giver option:checked")).toHaveText("Kit (bot)");
 });

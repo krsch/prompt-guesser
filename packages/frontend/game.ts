@@ -54,6 +54,7 @@ function room({ id: self, now, sample }: Session): void {
   const leave = byId("leave");
   const select = node("select");
   select.id = "giver";
+  let suggestedFor: string | undefined;
   async function command(
     route: string,
     body: object,
@@ -145,7 +146,13 @@ function room({ id: self, now, sample }: Session): void {
       } else {
         const selected = select.value;
         select.replaceChildren(...lobby.players.map((id) => new Option(name(id), id)));
-        if (lobby.players.includes(selected)) select.value = selected;
+        // Rotate backwards so the first quick-play bot hands the next turn to the host.
+        // A roster refresh must preserve the host's manual choice.
+        if (round && suggestedFor !== round.id) {
+          suggestedFor = round.id;
+          const index = lobby.players.indexOf(round.activePlayer);
+          select.value = index < 0 ? self : (lobby.players.at(index - 1) ?? self);
+        } else if (lobby.players.includes(selected)) select.value = selected;
         else if (!selected && !round)
           select.value = lobby.players.find((id) => game.players[id]?.bot) ?? self;
         const label = node("label", "Prompt giver", "field");

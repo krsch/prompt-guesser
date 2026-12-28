@@ -8,7 +8,7 @@ import { createBackendApp } from "../src/app.js";
 import { BotReactor } from "../src/bots.js";
 import { SetRoundImage, PhaseTimeout } from "../src/core.js";
 import type { GameId, GameService } from "../src/core.js";
-import { SampleGenerator, scenes } from "../src/samples.js";
+import { relevance, SampleGenerator, scenes } from "../src/samples.js";
 import type { BackendTestContext } from "./support/testContext.js";
 import { createTestContext } from "./support/testContext.js";
 
@@ -748,4 +748,13 @@ it("ignores a delayed bot prompt when the host has started the next round", asyn
   } finally {
     vi.useRealTimers();
   }
+});
+
+it("distinguishes whole words from unrelated prefixes in sample prompts", async () => {
+  const generator = new SampleGenerator(0);
+  expect(relevance("lighthouse", scenes[2].keywords)).toBe(0);
+  expect(await generator.generate("A lighthouse")).toBe("/samples/coast.svg");
+  expect(await generator.generate("Northern lights")).toBe("/samples/cabin.svg");
+  expect(await generator.generate("Two balloons")).toBe("/samples/desert.svg");
+  expect(await generator.generate("Moonlit mountains")).toBe("/samples/lake.svg");
 });

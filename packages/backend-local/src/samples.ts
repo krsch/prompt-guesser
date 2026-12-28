@@ -11,6 +11,7 @@ export const scenes = [
       "lake",
       "mountain",
       "moon",
+      "moonlit",
       "pink",
       "yacht",
       "fjord",
@@ -34,6 +35,7 @@ export const scenes = [
       "balloon",
       "sand",
       "cactus",
+      "cacti",
       "dune",
       "mesa",
       "sky",
@@ -55,6 +57,7 @@ export const scenes = [
     url: "/samples/cabin.svg",
     keywords: [
       "snow",
+      "snowy",
       "winter",
       "cabin",
       "pine",
@@ -83,10 +86,12 @@ export const scenes = [
     keywords: [
       "lighthouse",
       "coast",
+      "coastal",
       "ocean",
       "sea",
       "cliff",
       "gull",
+      "seagull",
       "wave",
       "beacon",
       "island",
@@ -114,7 +119,9 @@ export function pick<T>(choices: readonly T[], random: () => number = Math.rando
 
 export function relevance(text: string, keywords: readonly string[]): number {
   const words = comparisonKey(text).split(" ");
-  return keywords.filter((key) => words.some((word) => word.startsWith(key))).length;
+  return keywords.filter((key) =>
+    words.some((word) => word === key || word === key + "s"),
+  ).length;
 }
 
 export class SampleGenerator implements ImageGenerator {

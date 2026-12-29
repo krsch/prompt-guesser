@@ -98,6 +98,7 @@ export type RoundState =
 export type RoundPhase = RoundState["phase"];
 
 export interface Player {
+  readonly bot?: true;
   readonly id: PlayerId;
   readonly name: string;
 }

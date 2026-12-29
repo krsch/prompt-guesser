@@ -54,6 +54,7 @@ function room({ id: self, now, sample }: Session): void {
   const leave = byId("leave");
   const select = node("select");
   select.id = "giver";
+  let suggestedFor: string | undefined;
   async function command(
     route: string,
     body: object,
@@ -81,7 +82,8 @@ function room({ id: self, now, sample }: Session): void {
     if (latest && !latest.lobby.players.includes(self)) status.replaceChildren();
     latest = game;
     const { lobby } = game;
-    const name = (id: string): string => game.players[id]?.name ?? "Unknown";
+    const name = (id: string): string =>
+      (game.players[id]?.name ?? "Unknown") + (game.players[id]?.bot ? " (bot)" : "");
     const round = game.currentRound?.state;
     const host = self === lobby.host;
     const between = !round || round.phase === "finished" || round.phase === "failed";
@@ -144,7 +146,15 @@ function room({ id: self, now, sample }: Session): void {
       } else {
         const selected = select.value;
         select.replaceChildren(...lobby.players.map((id) => new Option(name(id), id)));
-        if (lobby.players.includes(selected)) select.value = selected;
+        // Rotate backwards so the first quick-play bot hands the next turn to the host.
+        // A roster refresh must preserve the host's manual choice.
+        if (round && suggestedFor !== round.id) {
+          suggestedFor = round.id;
+          const index = lobby.players.indexOf(round.activePlayer);
+          select.value = index < 0 ? self : (lobby.players.at(index - 1) ?? self);
+        } else if (lobby.players.includes(selected)) select.value = selected;
+        else if (!selected && !round)
+          select.value = lobby.players.find((id) => game.players[id]?.bot) ?? self;
         const label = node("label", "Prompt giver", "field");
         label.append(select);
         const start = button(
@@ -160,16 +170,22 @@ function room({ id: self, now, sample }: Session): void {
               "p",
               "Need " +
                 (3 - lobby.players.length) +
-                " more to start. Invite friends with the link above.",
+                " more to start. Invite friends or add bots below.",
             ),
           );
+        const add = button("Add bot", () => command("/lobby/bot", {}, add));
+        add.disabled = lobby.players.length >= 6;
+        leave.append(add);
         const manage = node("details");
         manage.append(node("summary", "Manage players"));
         for (const id of lobby.players.filter((id) => id !== self)) {
           const kick = button(
-            "Kick " + name(id),
+            (game.players[id]?.bot ? "Remove " : "Kick ") + name(id),
             () => {
-              if (confirm("Remove " + name(id) + " from this room?"))
+              if (
+                game.players[id]?.bot ||
+                confirm("Remove " + name(id) + " from this room?")
+              )
                 void command("/lobby/kick", { playerId: id }, kick);
             },
             "ghost",

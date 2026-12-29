@@ -4,20 +4,25 @@ const input = byId<HTMLInputElement>("room-code-input");
 const status = byId("status-line");
 const hosts = ["nav-host", "cta-host"].map((id) => byId<HTMLButtonElement>(id));
 const join = byId<HTMLButtonElement>("submit");
+const quick = byId<HTMLButtonElement>("quick");
 function busy(value: boolean): void {
-  for (const button of [...hosts, join]) button.disabled = value;
+  for (const button of [...hosts, join, quick]) button.disabled = value;
 }
-async function enter(host: boolean): Promise<void> {
+async function enter(mode: "host" | "quick" | "join"): Promise<void> {
   if (join.disabled) return;
   const code = input.value.trim();
-  if (!host && !code) {
+  if (mode === "join" && !code) {
     status.textContent = "Enter a room code.";
     return;
   }
   busy(true);
   try {
     const game = await api<{ id: string }>(
-      host ? "/games" : "/games/" + encodeURIComponent(code) + "/lobby/join",
+      mode === "join"
+        ? "/games/" + encodeURIComponent(code) + "/lobby/join"
+        : mode === "quick"
+          ? "/games?mode=quick"
+          : "/games",
       {},
     );
     location.assign("/game/" + encodeURIComponent(game.id));
@@ -26,10 +31,11 @@ async function enter(host: boolean): Promise<void> {
     busy(false);
   }
 }
-for (const button of hosts) button.onclick = (): Promise<void> => enter(true);
+for (const button of hosts) button.onclick = (): Promise<void> => enter("host");
+quick.onclick = (): Promise<void> => enter("quick");
 form.onsubmit = (event): void => {
   event.preventDefault();
-  void enter(false);
+  void enter("join");
 };
 input.value = new URL(location.href).searchParams.get("room") ?? "";
 if (input.value) status.textContent = "You’ve been invited. Join when ready.";

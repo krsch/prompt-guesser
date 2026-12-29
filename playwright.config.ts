@@ -18,7 +18,8 @@ export default defineConfig({
   },
   ...(!external && {
     webServer: {
-      command: "pnpm start",
+      command:
+        "pnpm run prestart && pnpm --filter @prompt-guesser/backend-local exec tsx tests/support/browserServer.ts",
       env: { PORT: "8790", OPENAI_API_KEY: "" },
       url: baseURL + "/api/health",
     },

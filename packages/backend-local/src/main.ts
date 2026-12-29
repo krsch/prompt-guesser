@@ -13,6 +13,7 @@ import { OpenAIImageGenerator } from "./adapters/OpenAIImageGenerator.js";
 import { RealScheduler } from "./adapters/RealScheduler.js";
 import { WebSocketBus } from "./adapters/WebSocketBus.js";
 import { createBackendApp } from "./app.js";
+import { BotReactor } from "./bots.js";
 import type { GameId, ImageGenerator, PhaseTimeout } from "./core.js";
 import {
   BroadcastReactor,
@@ -23,10 +24,13 @@ import {
   createGameConfig,
 } from "./core.js";
 import { createConsoleLogger } from "./logger.js";
+import { SampleGenerator } from "./samples.js";
 import { createSessionStore, readSession } from "./session.js";
 
 const DEFAULT_PORT = Number(process.env["PORT"] ?? 8787);
-export async function startServer(): Promise<void> {
+export async function startServer(
+  bots = new BotReactor(Number(process.env["BOT_MISS_RATE"] ?? 0)),
+): Promise<void> {
   const logger = createConsoleLogger("backend-local");
   const bus = new WebSocketBus(logger);
   const config = createGameConfig();
@@ -45,6 +49,7 @@ export async function startServer(): Promise<void> {
   const reactors = [
     new BroadcastReactor(),
     new PhaseSchedulerReactor(),
+    bots,
     new ImageGenerationReactor(
       createImageGeneratorOrStub(logger, process.env["OPENAI_API_KEY"]),
     ),
@@ -161,11 +166,6 @@ function resolveFrontendPath(): string | null {
   return null;
 }
 
-void startServer().catch((error) => {
-  createConsoleLogger("backend-local").error("Failed to start backend", { error });
-  process.exit(1);
-});
-
 function createImageGeneratorOrStub(
   logger: ReturnType<typeof createConsoleLogger>,
   apiKey: string | undefined,
@@ -175,10 +175,6 @@ function createImageGeneratorOrStub(
     return new OpenAIImageGenerator({ apiKey, logger });
   }
 
-  logger.warn("OPENAI_API_KEY missing; falling back to placeholder image generator");
-  return {
-    async generate(): Promise<string> {
-      return "https://dummyimage.com/1024x1024/1f2937/ffffff&text=placeholder";
-    },
-  };
+  logger.info("Using bundled sample images");
+  return new SampleGenerator(Number(process.env["SAMPLE_IMAGE_DELAY_MS"] ?? 3000));
 }

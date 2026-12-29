@@ -49,7 +49,17 @@ Run the local backend (serves the static frontend from `packages/frontend/`) wit
 pnpm run start
 ```
 
-Then open [http://localhost:8787](http://localhost:8787). Use `pnpm run dev` to watch and reload the backend during development. Set `PORT` or `OPENAI_API_KEY` in your environment if needed. A placeholder image generator is used when no OpenAI key is provided.
+Then open [http://localhost:8787](http://localhost:8787). Use `pnpm run dev` to watch and reload the backend during development. Set `PORT` or `OPENAI_API_KEY` in your environment if needed. Without an OpenAI key, the local server uses the bundled sample illustrations.
+
+### Playing with bots
+
+Choose **Quick play with bots** to host a regular room with three simulated players. Pick the prompt giver and press **Start game**. In any room the host can use **Add bot** or **Manage players** before or between rounds. The server accepts bot additions up to six total seats. Human guests can join by invitation or room code as usual. After each round, the game suggests the previous seat in the roster as the next prompt giver. The host can override this choice.
+
+Bots have a server-assigned flag. They use the same commands and deadlines as human players and continue playing when you reload. They take a few seconds to write and vote. When a bot independently matches the original, it tries another decoy and keeps its match credit. Shared decoys and skipped votes follow the normal scoring rules.
+
+The local server uses the same image provider for everyone, including bot prompt givers. If you configure `OPENAI_API_KEY`, starting a round can incur image generation charges. Without a key the server chooses from four illustrations using prompt keywords, with a random fallback for ties. Try a moonlit lake, balloons over a desert, a snowy cabin or a lighthouse. Bots use caption lists and favor votes matching the illustration’s subject. They cannot interpret arbitrary generated images.
+
+For local testing, set `SAMPLE_IMAGE_DELAY_MS` to control the simulated generation delay (default 3000). Set `BOT_MISS_RATE` to a probability from 0 to 1 (default 0) to simulate missed actions. A missed action waits for the usual deadline. These settings apply at server startup.
 
 ## Contributing
 
@@ -78,6 +88,6 @@ pnpm exec playwright install chromium
 pnpm test:e2e
 ```
 
-Playwright runs `pnpm start` to build the frontend and start a temporary server at `http://127.0.0.1:8790` with sample images. It shuts the server down after testing. Set `CHROMIUM` to use a system Chromium executable or `GAME_URL` to target an existing test server running in sample mode.
+Playwright builds the frontend and starts a temporary server with repeatable bot choices and minimum delays at `http://127.0.0.1:8790` with sample images. It shuts the server down after testing. Set `CHROMIUM` to use a system Chromium executable or `GAME_URL` to target an existing test server running in sample mode.
 
-The TypeScript tests in `tests/e2e` cover a four-player round, reconnection, clock skew, browser history and guest session recovery. GitHub Actions runs them after `pnpm run ci`. On failure, look for screenshots and traces in `test-results/` or the workflow’s `playwright-failures` artifact. Open a trace with `pnpm exec playwright show-trace path/to/trace.zip`.
+The TypeScript tests in `tests/e2e` cover a four-player round, mixed rooms with bots, reconnection, clock skew, browser history and guest session recovery. GitHub Actions runs them after `pnpm run ci`. On failure, look for screenshots and traces in `test-results/` or the workflow’s `playwright-failures` artifact. Open a trace with `pnpm exec playwright show-trace path/to/trace.zip`.

@@ -10,6 +10,7 @@ import { asDomainError } from "@prompt-guesser/core/mvcc/errors.js";
 import { privateRound } from "@prompt-guesser/core/mvcc/visibility.js";
 
 import type { PublishedEvent } from "./adapters/WebSocketBus.js";
+import { AddBot, newBot } from "./bots.js";
 import {
   JoinLobby,
   KickLobbyPlayer,
@@ -136,14 +137,18 @@ export function createBackendApp({
   app.post("/api/games", auth, async (c) => {
     const host = sessionStore.player(c.get("playerId"));
     const gameId = createGameId();
+    let roster = [host];
+    if (c.req.query("mode") === "quick") {
+      for (let i = 0; i < 3; i++) roster = [...roster, newBot(roster)];
+    }
 
     try {
       await gameStore.createGame({
         id: gameId,
-        players: { [host.id]: host },
+        players: Object.fromEntries(roster.map((player) => [player.id, player])),
         lobby: {
           host: host.id,
-          players: [host.id],
+          players: roster.map((player) => player.id),
           config: defaultConfig,
         },
       });
@@ -211,6 +216,21 @@ export function createBackendApp({
         return c.json(visible);
       } catch (error) {
         return respondWithMappedError(c, error, logger, { action: "leave_lobby" });
+      }
+    },
+  );
+
+  app.post(
+    "/api/games/:gameId/lobby/bot",
+    auth,
+    sValidator("param", gameParamsSchema, handleValidationFailure),
+    async (c) => {
+      const { gameId } = c.req.valid("param");
+      try {
+        await service.run(gameId, new AddBot(c.get("playerId")));
+        return c.json(projectVisibleState(await gameStore.loadGame(gameId)));
+      } catch (error) {
+        return respondWithMappedError(c, error, logger, { action: "add_bot" });
       }
     },
   );

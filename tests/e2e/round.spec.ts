@@ -59,6 +59,7 @@ test("four guests play a round, recover submissions, manage the room and start a
   await submit(giver, "Pink moon");
   const image = host.locator("#picture img");
   await expect(image).toBeVisible();
+  await expect(image).toHaveAccessibleName(/white sailboat/);
   await expect
     .poll(() => image.evaluate((el) => (el as HTMLImageElement).naturalWidth))
     .toBeGreaterThan(0);
@@ -147,4 +148,65 @@ test("HTTP polling keeps the roster current until live updates reconnect", async
   await expect(other.locator("#submit")).toBeEnabled();
   await other.goto("/game/does-not-exist");
   await expect(other.locator("#connection")).toContainText("Room not found");
+});
+
+test("quick play is a regular room with human guests and removable bots", async ({
+  page: host,
+  browser,
+}) => {
+  test.setTimeout(120000);
+  await login(host, "Iris");
+  await host.getByRole("button", { name: "Quick play with bots" }).click();
+  await expect(host.locator(".player")).toHaveCount(4);
+  await expect(host.locator("#giver option:checked")).toContainText("(bot)");
+  await expect(host.locator("#invite")).toBeVisible();
+  const code = await host.locator("#room-code").innerText();
+  const friend = await browser.newPage();
+  await login(friend, "Leo", "/lobby?room=" + code);
+  await friend.locator("#submit").click();
+  await expect(friend.locator(".player")).toHaveCount(5);
+  await expect(friend.getByRole("button", { name: "Add bot" })).toHaveCount(0);
+  await host.getByText("Manage players").click();
+  await host.getByText("Remove Kit (bot)").click();
+  await expect(friend.locator(".player")).toHaveCount(4);
+  await host.getByRole("button", { name: "Add bot" }).click();
+  await expect(friend.locator(".player")).toHaveCount(5);
+
+  await host.getByText("Start game").click();
+  await expect(host.locator("#phase-title")).toContainText("is writing");
+  await host.reload();
+  await expect(host.locator("#picture img")).toHaveCount(0);
+  await expect(host.locator("#picture img")).toBeVisible({ timeout: 20000 });
+  await expect(friend.locator("#picture img")).toHaveAttribute(
+    "src",
+    (await host.locator("#picture img").getAttribute("src")) ?? "",
+  );
+  await submit(friend, "Blue ink on a folded map");
+  await submit(host, "Waves of ink below the evening sky");
+  await expect(
+    host.getByText("Waves of ink below the evening sky · Your decoy"),
+  ).toBeDisabled({ timeout: 35000 });
+  await host.locator("#actions button:enabled").first().click();
+  await friend.locator("#actions button:enabled").first().click();
+  await expect(host.locator(".original")).toContainText("(bot)", { timeout: 15000 });
+  await expect(host.locator("#giver option:checked")).toHaveText("Iris");
+  await host.locator("#giver").selectOption({ label: "Sage (bot)" });
+  await friend.getByText("Leave room").click();
+  await expect(host.locator("#giver option")).toHaveCount(4);
+  await expect(host.locator("#giver option:checked")).toHaveText("Sage (bot)");
+  await host.locator("#giver").selectOption({ label: "Iris" });
+  await host.getByText("Next round").click();
+  await expect(host.locator("textarea")).toBeVisible();
+  await expect(host.locator("#picture img")).toHaveCount(0);
+  await host.reload();
+  await expect(host.locator("textarea")).toBeVisible();
+  await expect(host.locator("#picture img")).toHaveCount(0);
+  await submit(host, "A little cabin in the snow");
+  await expect(host.locator("#phase-title")).toHaveText("Creating the image…");
+  await expect(host.locator("#picture img")).toHaveCount(0);
+  await expect(host.locator("#picture img")).toHaveAttribute("src", "/samples/cabin.svg");
+  await expect(host.locator(".original")).toContainText("A little cabin in the snow", {
+    timeout: 45000,
+  });
+  await expect(host.locator("#giver option:checked")).toHaveText("Kit (bot)");
 });

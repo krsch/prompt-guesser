@@ -49,7 +49,19 @@ Run the local backend (serves the static frontend from `packages/frontend/`) wit
 pnpm run start
 ```
 
-Then open [http://localhost:8787](http://localhost:8787). Use `pnpm run dev` to watch and reload the backend during development. Set `PORT` or `OPENAI_API_KEY` in your environment if needed. Without an OpenAI key, the local server uses the bundled sample illustrations.
+Then open [http://localhost:8787](http://localhost:8787). Use `pnpm run dev` to watch and reload the backend during development. Set `PORT` to change the listening port.
+
+### Room images
+
+The lobby starts with free local illustrations. To generate images, the host chooses **Connect OpenRouter**, authorizes the game in the browser, then selects a model before creating a room. Set a spending limit in OpenRouter. Every round sends the active player's prompt to the selected provider and spends the host's credits. Guests need no provider account. Per-image prices are starting estimates when available. Resolution and input costs may increase the charge.
+
+The room stores its image settings in `lobby.config.imageGeneration`. The local backend keeps OAuth credentials in memory for the host’s guest session. Each OpenRouter round uses the host’s current connection. Disconnecting stops generation in all of that host’s OpenRouter rooms until they reconnect. Revoke the key in OpenRouter to invalidate it there too. After one successful generation, **Replay** reuses the last image for every round of a new room without another request. A server restart clears sessions and replay images.
+
+Optional `OPENAI_API_KEY` makes server-billed OpenAI generation available to all hosts. Only enable this on a trusted server.
+
+### Image tests
+
+`pnpm test` and CI use mocked responses. For one paid smoke test, set `OPENROUTER_TEST_KEY` in your shell to a separate, spending-limited key and run `pnpm test:live`. The default is `sourceful/riverflow-v2-fast`. Override with `OPENROUTER_TEST_MODEL`. The check skips generation with an error if the model is unavailable, pricing is missing, or any listed output image rate uses units other than images or exceeds $0.05 per image. This price check cannot guarantee the final charge.
 
 ### Playing with bots
 
@@ -57,7 +69,9 @@ Choose **Quick play with bots** to host a regular room with three simulated play
 
 Bots have a server-assigned flag. They use the same commands and deadlines as human players and continue playing when you reload. They take a few seconds to write and vote. When a bot independently matches the original, it tries another decoy and keeps its match credit. Shared decoys and skipped votes follow the normal scoring rules.
 
-The local server uses the same image provider for everyone, including bot prompt givers. If you configure `OPENAI_API_KEY`, starting a round can incur image generation charges. Without a key the server chooses from four illustrations using prompt keywords, with a random fallback for ties. Try a moonlit lake, balloons over a desert, a snowy cabin or a lighthouse. Bots use caption lists and favor votes matching the illustration’s subject. They cannot interpret arbitrary generated images.
+Both room modes use the host’s selected image rules. Local mode chooses a bundled illustration by keyword. Try a moonlit lake, balloons over a desert, a snowy cabin or a lighthouse.
+
+After connecting OpenRouter and choosing a generated image or replay, the host can enable bot vision. This sends the round image to Gemini 2.5 Flash Lite through OpenRouter once per round with bot guessers, billed to the host. Bots use the returned captions to write decoys and weight votes. The request excludes the original prompt, player submissions and ballot. Local illustrations always use bundled captions. If vision fails, bots fall back to local play.
 
 For local testing, set `SAMPLE_IMAGE_DELAY_MS` to control the simulated generation delay (default 3000). Set `BOT_MISS_RATE` to a probability from 0 to 1 (default 0) to simulate missed actions. A missed action waits for the usual deadline. These settings apply at server startup.
 
@@ -75,7 +89,7 @@ For more background on the game rules, UX goals, and planned architecture, explo
 
 `POST /api/session` with `{"playerName":"Alice"}` creates a guest and returns the public profile `{id, name}`. The server sets a separate random token in an HttpOnly, SameSite=Lax cookie with Secure on HTTPS. `GET /api/session` returns the current profile. `DELETE /api/session` signs out. Creating another guest revokes the previous cookie's session. Sessions expire after 30 days and the local server stores them in memory. Losing the cookie or restarting the server ends guest access. A display name cannot recover it.
 
-Use the same cookie to host (`POST /api/games`), join or leave (`POST /api/games/:gameId/lobby/join` or `leave`). These requests need no body. Display names must be unique within the lobby. Game snapshots include a `players` directory keyed by public player ID. Resolve lobby members, round participants and scores through that directory.
+Use the same cookie to host (`POST /api/games`), join or leave (`POST /api/games/:gameId/lobby/join` or `leave`). These requests need no body. When creating a room, optionally send `{"imageModel":"sourceful/riverflow-v2-fast"}` to choose a model from the connected host’s catalog. Display names must be unique within the lobby. Game snapshots include a `players` directory keyed by public player ID. Resolve lobby members, round participants and scores through that directory.
 
 Only the host can kick a player (`lobby/kick` with a target `playerId`) or start a round (`rounds/start` with `{}` or an `activePlayer` ID). The server takes the roster from the lobby. The session middleware supplies the acting ID for every player action, including prompt, decoy and vote submissions.
 

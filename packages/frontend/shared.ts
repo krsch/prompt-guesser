@@ -41,7 +41,6 @@ export async function api<T>(
 }
 
 export interface Session extends Player {
-  sample: boolean;
   now: () => number;
 }
 
@@ -58,7 +57,6 @@ export async function session(): Promise<Session | null> {
   const player: Player = await response.json();
   return {
     ...player,
-    sample: response.headers.get("X-Image-Source") === "sample",
     now: () => (serverTime ? serverTime + performance.now() - midpoint : Date.now()),
   };
 }

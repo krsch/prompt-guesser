@@ -1,0 +1,61 @@
+import { createHash, randomBytes } from "node:crypto";
+
+import { exchange, models } from "./adapters/OpenRouter.js";
+import type { PlayerId } from "./core.js";
+import type { Session, SessionStore } from "./session.js";
+
+interface Account {
+  readonly session: Session;
+  readonly key: string;
+  readonly catalog: readonly string[];
+}
+
+export class OpenRouterAccounts {
+  private readonly pending = new WeakMap<
+    Session,
+    { readonly verifier: string; readonly expires: number }
+  >();
+  private readonly accounts = new WeakMap<Session, Account>();
+
+  constructor(private readonly sessions: SessionStore) {}
+
+  connect(session: Session, callback: string): string {
+    const verifier = randomBytes(32).toString("base64url");
+    this.pending.set(session, { verifier, expires: Date.now() + 600000 });
+    const params = new URLSearchParams({
+      callback_url: callback,
+      code_challenge: createHash("sha256").update(verifier).digest("base64url"),
+      code_challenge_method: "S256",
+      key_label: "Prompt Guesser",
+    });
+    return "https://openrouter.ai/auth?" + params;
+  }
+
+  async complete(session: Session, code: string | undefined): Promise<boolean> {
+    const challenge = this.pending.get(session);
+    this.pending.delete(session);
+    if (!code || !challenge || challenge.expires <= Date.now()) return false;
+    const key = await exchange(code, challenge.verifier);
+    this.accounts.set(session, { session, key, catalog: [] });
+    return true;
+  }
+
+  disconnect(session: Session): void {
+    this.accounts.delete(session);
+    this.pending.delete(session);
+  }
+
+  get(player: PlayerId): Account | undefined {
+    const session = this.sessions.forPlayer(player);
+    return session && this.accounts.get(session);
+  }
+
+  async catalog(session: Session): Promise<readonly string[]> {
+    const account = this.accounts.get(session);
+    if (!account) return [];
+    const catalog = await models(account.key);
+    if (this.accounts.get(session) !== account) return [];
+    this.accounts.set(session, { ...account, catalog });
+    return catalog;
+  }
+}

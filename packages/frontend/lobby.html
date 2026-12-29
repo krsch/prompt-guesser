@@ -33,6 +33,26 @@
             Use your saved display name. Host a new room for friends, or join an existing
             one with its code.
           </p>
+          <label class="field">
+            <span>Room images</span>
+            <select id="image-model">
+              <option value="mock">Local illustrations · free</option>
+            </select>
+          </label>
+          <p class="helper" id="image-price" aria-live="polite">
+            Four free illustrations matched to the prompt.
+          </p>
+          <label id="vision-setting" class="helper" hidden>
+            <input type="checkbox" id="bot-vision" disabled />
+            Let bots read generated images with Gemini 2.5 Flash Lite. One extra
+            OpenRouter charge per round with bot guessers.
+          </label>
+          <div class="cta-row">
+            <a href="/api/images/connect" id="connect">Connect OpenRouter</a>
+            <button class="secondary" id="disconnect" hidden>
+              Disconnect OpenRouter
+            </button>
+          </div>
           <div class="cta-row">
             <button class="primary" id="cta-host" disabled>Start a fresh room</button>
             <button class="secondary" id="quick" disabled>Quick play with bots</button>

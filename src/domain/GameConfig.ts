@@ -1,4 +1,12 @@
+export type ImageGenerationConfig =
+  | { readonly provider: "mock" }
+  | { readonly provider: "replay"; readonly imageUrl: string }
+  | { readonly provider: "openai"; readonly model: string }
+  | { readonly provider: "openrouter"; readonly model: string };
+
 export interface GameConfig {
+  readonly botVision: boolean;
+  readonly imageGeneration: ImageGenerationConfig;
   readonly totalRounds: number;
   readonly promptDurationMs: number;
   readonly generatingDurationMs: number;
@@ -10,6 +18,8 @@ export type GameConfigOverrides = Partial<GameConfig>;
 
 export function createGameConfig(overrides: GameConfigOverrides = {}): GameConfig {
   return {
+    botVision: overrides.botVision ?? false,
+    imageGeneration: overrides.imageGeneration ?? { provider: "mock" },
     totalRounds: overrides.totalRounds ?? 3,
     promptDurationMs: overrides.promptDurationMs ?? 45_000,
     generatingDurationMs: overrides.generatingDurationMs ?? 120_000,

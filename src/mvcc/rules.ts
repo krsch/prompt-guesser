@@ -4,7 +4,11 @@ import { StateFailureError } from "./errors.js";
 import type { PlayerId, RoundState } from "./types.js";
 
 export function validImageUrl(url: string): boolean {
-  return /^https?:\/\//.test(url) || /^\/samples\/[a-z]+\.svg$/.test(url);
+  return (
+    /^data:image\/(?:png|jpeg|webp|avif);base64,[A-Za-z0-9+/]+={0,2}$/.test(url) ||
+    /^https?:\/\//.test(url) ||
+    /^\/samples\/[a-z]+\.svg$/.test(url)
+  );
 }
 
 export function comparisonKey(text: string): string {

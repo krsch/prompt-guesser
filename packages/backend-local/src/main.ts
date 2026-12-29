@@ -10,11 +10,12 @@ import { fileURLToPath } from "node:url";
 import type { WebSocket } from "ws";
 
 import { OpenAIImageGenerator } from "./adapters/OpenAIImageGenerator.js";
+import { describeImage } from "./adapters/OpenRouter.js";
 import { RealScheduler } from "./adapters/RealScheduler.js";
 import { WebSocketBus } from "./adapters/WebSocketBus.js";
 import { createBackendApp } from "./app.js";
 import { BotReactor } from "./bots.js";
-import type { GameId, ImageGenerator, PhaseTimeout } from "./core.js";
+import type { GameId, PhaseTimeout } from "./core.js";
 import {
   BroadcastReactor,
   GameService,
@@ -23,19 +24,26 @@ import {
   PhaseSchedulerReactor,
   createGameConfig,
 } from "./core.js";
+import { ImageGeneratorRouter, type ImageProviders } from "./images.js";
 import { createConsoleLogger } from "./logger.js";
+import { OpenRouterAccounts } from "./OpenRouterAccounts.js";
 import { SampleGenerator } from "./samples.js";
 import { createSessionStore, readSession } from "./session.js";
 
 const DEFAULT_PORT = Number(process.env["PORT"] ?? 8787);
-export async function startServer(
-  bots = new BotReactor(Number(process.env["BOT_MISS_RATE"] ?? 0)),
-): Promise<void> {
+export async function startServer(bots?: BotReactor): Promise<void> {
   const logger = createConsoleLogger("backend-local");
   const bus = new WebSocketBus(logger);
   const config = createGameConfig();
   const gameStore = new InMemoryGameStore();
   const sessionStore = createSessionStore();
+  const apiKey = process.env["OPENAI_API_KEY"];
+  const images: ImageProviders = {
+    accounts: new OpenRouterAccounts(sessionStore),
+    openai: apiKey ? new OpenAIImageGenerator({ apiKey, logger }) : undefined,
+    sample: new SampleGenerator(Number(process.env["SAMPLE_IMAGE_DELAY_MS"] ?? 3000)),
+    previous: new WeakMap(),
+  };
   let service: GameService;
   const scheduler = new RealScheduler({
     runTimeout: async (cmd: PhaseTimeout, gameId: GameId): Promise<void> => {
@@ -49,10 +57,18 @@ export async function startServer(
   const reactors = [
     new BroadcastReactor(),
     new PhaseSchedulerReactor(),
-    bots,
-    new ImageGenerationReactor(
-      createImageGeneratorOrStub(logger, process.env["OPENAI_API_KEY"]),
-    ),
+    bots ??
+      new BotReactor(
+        Number(process.env["BOT_MISS_RATE"] ?? 0),
+        Math.random,
+        undefined,
+        async (host, image) => {
+          const account = images.accounts.get(host);
+          if (!account) throw new Error("OpenRouter disconnected");
+          return describeImage(account.key, image);
+        },
+      ),
+    new ImageGenerationReactor(new ImageGeneratorRouter(images)),
   ];
 
   service = new GameService({
@@ -63,13 +79,13 @@ export async function startServer(
 
   const app = createBackendApp({
     port: DEFAULT_PORT,
-    imageSource: process.env["OPENAI_API_KEY"] ? "generated" : "sample",
     gameStore,
     bus,
     defaultConfig: config,
     logger,
     service,
     sessionStore,
+    images,
   });
 
   const { upgradeWebSocket, injectWebSocket } = createNodeWebSocket({ app });
@@ -164,17 +180,4 @@ function resolveFrontendPath(): string | null {
     }
   }
   return null;
-}
-
-function createImageGeneratorOrStub(
-  logger: ReturnType<typeof createConsoleLogger>,
-  apiKey: string | undefined,
-): ImageGenerator {
-  if (apiKey) {
-    logger.info("Using OpenAI image generator");
-    return new OpenAIImageGenerator({ apiKey, logger });
-  }
-
-  logger.info("Using bundled sample images");
-  return new SampleGenerator(Number(process.env["SAMPLE_IMAGE_DELAY_MS"] ?? 3000));
 }

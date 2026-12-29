@@ -654,7 +654,10 @@ it("uses the configured generator, handles matches and shared decoys, and waits 
     const path = "/api/games/" + id + "/rounds/";
     await app.request(path + "start", json(cookie, { activePlayer: giver }));
     await vi.advanceTimersByTimeAsync(15000);
-    expect(generate).toHaveBeenCalledExactlyOnceWith(scenes[0].prompts[0]);
+    expect(generate).toHaveBeenCalledExactlyOnceWith(scenes[0].prompts[0], {
+      host: "solo",
+      config: { provider: "mock" },
+    });
     const round = (await ctx.gameStore.loadGame(id)).currentRound?.state;
     expect(round?.phase).toBe("guessing");
     expect(Object.keys(round?.matches ?? {})).toEqual(bots);

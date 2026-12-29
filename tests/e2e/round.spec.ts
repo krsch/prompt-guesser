@@ -210,3 +210,34 @@ test("quick play is a regular room with human guests and removable bots", async 
   });
   await expect(host.locator("#giver option:checked")).toHaveText("Kit (bot)");
 });
+
+test("Quick play only requests bot vision after the host opts in", async ({ page }) => {
+  await page.route("**/api/images", (route) =>
+    route.fulfill({
+      json: { connected: true, models: ["test/fast"], openai: false, replay: false },
+    }),
+  );
+  await page.route("**/api/images/price?*", (route) =>
+    route.fulfill({ json: { from: 0.02 } }),
+  );
+  await page.route("**/api/games?mode=quick", (route) =>
+    route.fulfill({ status: 400, json: { error: { message: "Test room" } } }),
+  );
+  await login(page, "Vic");
+  const vision = page.locator("#bot-vision");
+  await expect(vision).toBeVisible();
+  await expect(vision).toBeDisabled();
+  await page.locator("#image-model").selectOption("test/fast");
+  await expect(vision).not.toBeChecked();
+  await expect(page.locator("#image-price")).toContainText("$0.02");
+  await vision.check();
+  const room = page.waitForRequest("**/api/games?mode=quick");
+  await page.locator("#quick").click();
+  expect((await room).postDataJSON()).toEqual({
+    imageModel: "test/fast",
+    botVision: true,
+  });
+  await page.locator("#image-model").selectOption("mock");
+  await expect(vision).not.toBeChecked();
+  await expect(vision).toBeDisabled();
+});

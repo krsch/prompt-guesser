@@ -18,12 +18,14 @@ export interface Session {
 export interface SessionStore {
   create(player: Player): Session;
   get(id: string): Session | undefined;
+  forPlayer(id: PlayerId): Session | undefined;
   revoke(id: string): void;
   player(id: PlayerId): Player;
 }
 
 export function createSessionStore(): SessionStore {
   const sessions = new Map<string, Session>();
+  const current = new Map<PlayerId, string>();
   const players = new Map<PlayerId, Player>();
   return {
     create(player): Session {
@@ -34,17 +36,25 @@ export function createSessionStore(): SessionStore {
         expiresAt: Date.now() + lifetimeSeconds * 1000,
       };
       sessions.set(session.id, session);
+      current.set(player.id, session.id);
       return session;
     },
     get(id): Session | undefined {
       const session = sessions.get(id);
       if (session && session.expiresAt <= Date.now()) {
-        sessions.delete(id);
+        this.revoke(id);
         return undefined;
       }
       return session;
     },
+    forPlayer(id): Session | undefined {
+      const key = current.get(id);
+      return key ? this.get(key) : undefined;
+    },
     revoke(id): void {
+      const session = sessions.get(id);
+      if (session && current.get(session.playerId) === id)
+        current.delete(session.playerId);
       sessions.delete(id);
     },
     player(id): Player {
@@ -81,7 +91,9 @@ export function loginGuest(c: Context, store: SessionStore, name: string): Playe
   return player;
 }
 
-type AuthEnv = { readonly Variables: { readonly playerId: PlayerId } };
+type AuthEnv = {
+  readonly Variables: { readonly playerId: PlayerId; readonly session: Session };
+};
 export function requireSession(store: SessionStore): MiddlewareHandler<AuthEnv> {
   return createMiddleware<AuthEnv>(async (c, next) => {
     c.header("Cache-Control", "no-store");
@@ -92,6 +104,7 @@ export function requireSession(store: SessionStore): MiddlewareHandler<AuthEnv> 
         401,
       );
     c.set("playerId", session.playerId);
+    c.set("session", session);
     await next();
   });
 }

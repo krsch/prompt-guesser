@@ -33,20 +33,23 @@ export function attachImageRoutes(
   });
   app.get("/api/images", auth, async (c) => {
     const session = c.get("session");
-    const models = await accounts.catalog(session).catch(() => []);
+    const billing = c.req.query("billing") === "server" ? "server" : "personal";
+    const models = await accounts.catalog(session, billing).catch(() => []);
     return c.json({
+      serverAvailable: accounts.serverAvailable,
       connected: !!accounts.get(session.playerId),
       replay: previous.has(session),
       openai: !!openai,
       models,
       capabilities:
         accounts
-          .get(session.playerId)
+          .get(session.playerId, billing)
           ?.catalog.filter((m) => m.aspectRatios.length || m.resolutions.length) ?? [],
     });
   });
   app.get("/api/images/price", auth, async (c) => {
-    const account = accounts.get(c.get("playerId"));
+    const billing = c.req.query("billing") === "server" ? "server" : "personal";
+    const account = accounts.get(c.get("playerId"), billing);
     const model = c.req.query("model");
     if (!model || !account?.catalog.some((m) => m.id === model)) return c.json({}, 400);
     try {

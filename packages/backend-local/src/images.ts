@@ -6,6 +6,7 @@ import type {
   ImageGenerationOptions,
   ImageGenerationConfig,
   ImageSettings,
+  OpenRouterBilling,
 } from "./core.js";
 import type { OpenRouterAccounts } from "./OpenRouterAccounts.js";
 import type { SampleGenerator } from "./samples.js";
@@ -23,6 +24,7 @@ export function selectImageConfig(
   session: Session,
   model: string,
   settings: ImageSettings = {},
+  billing: OpenRouterBilling = "personal",
 ): ImageGenerationConfig | undefined {
   const { systemPrompt, aspectRatio, resolution } = settings;
   if ((model === "mock" || model === "replay") && systemPrompt) return undefined;
@@ -45,7 +47,7 @@ export function selectImageConfig(
       );
     default: {
       const info = providers.accounts
-        .get(session.playerId)
+        .get(session.playerId, billing)
         ?.catalog.find((m) => m.id === model);
       if (
         !info ||
@@ -63,7 +65,7 @@ export class ImageGeneratorRouter implements ImageGenerator {
 
   async generate(
     prompt: string,
-    { host, config }: ImageGenerationOptions,
+    { host, config, openRouterBilling }: ImageGenerationOptions,
   ): Promise<string> {
     const { accounts, openai, previous } = this.providers;
     const input =
@@ -80,7 +82,7 @@ export class ImageGeneratorRouter implements ImageGenerator {
           throw new Error("OpenAI model unavailable");
         return openai.generate(input);
       case "openrouter": {
-        const account = accounts.get(host);
+        const account = accounts.get(host, openRouterBilling);
         if (!account)
           throw new ImageGenerationError("image_auth", "OpenRouter disconnected");
         const image = await generateImage(account.key, config.model, input, config);

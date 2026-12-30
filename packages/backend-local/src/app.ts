@@ -6,6 +6,7 @@ import { bodyLimit } from "hono/body-limit";
 import { randomUUID } from "node:crypto";
 import {
   boolean,
+  picklist,
   trim,
   minLength,
   maxLength,
@@ -78,6 +79,7 @@ export function createBackendApp({
   }) satisfies StandardSchemaV1;
   const auth = requireSession(sessionStore);
   const roomSchema = object({
+    openRouterBilling: optional(picklist(["personal", "server"]), "personal"),
     botVision: optional(boolean(), false),
     systemPrompt: optional(pipe(string(), trim(), maxLength(500))),
     aspectRatio: optional(pipe(string(), minLength(1), maxLength(32))),
@@ -158,8 +160,16 @@ export function createBackendApp({
     auth,
     sValidator("json", roomSchema, handleValidationFailure),
     async (c) => {
-      const { imageModel, botVision, systemPrompt, aspectRatio, resolution } =
-        c.req.valid("json");
+      const {
+        imageModel,
+        botVision,
+        systemPrompt,
+        aspectRatio,
+        resolution,
+        openRouterBilling,
+      } = c.req.valid("json");
+      if (openRouterBilling === "server" && !images?.accounts.serverAvailable)
+        return c.json({ error: { message: "Server billing is unavailable." } }, 400);
       const host = sessionStore.player(c.get("playerId"));
       const gameId = createGameId();
       let roster = [host];
@@ -177,10 +187,18 @@ export function createBackendApp({
       const imageGeneration =
         imageModel === undefined
           ? defaultConfig.imageGeneration
-          : images && selectImageConfig(images, c.get("session"), imageModel, settings);
+          : images &&
+            selectImageConfig(
+              images,
+              c.get("session"),
+              imageModel,
+              settings,
+              openRouterBilling,
+            );
       if (
         botVision &&
-        (!images?.accounts.get(host.id) || imageGeneration?.provider === "mock")
+        (!images?.accounts.get(host.id, openRouterBilling) ||
+          imageGeneration?.provider === "mock")
       )
         return c.json(
           {
@@ -203,7 +221,7 @@ export function createBackendApp({
           lobby: {
             host: host.id,
             players: roster.map((player) => player.id),
-            config: { ...defaultConfig, imageGeneration, botVision },
+            config: { ...defaultConfig, imageGeneration, botVision, openRouterBilling },
           },
         });
 

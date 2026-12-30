@@ -39,7 +39,10 @@ export async function startServer(bots?: BotReactor): Promise<void> {
   const sessionStore = createSessionStore();
   const apiKey = process.env["OPENAI_API_KEY"];
   const images: ImageProviders = {
-    accounts: new OpenRouterAccounts(sessionStore),
+    accounts: new OpenRouterAccounts(
+      sessionStore,
+      process.env["OPENROUTER_API_KEY"]?.trim(),
+    ),
     openai: apiKey ? new OpenAIImageGenerator({ apiKey, logger }) : undefined,
     sample: new SampleGenerator(Number(process.env["SAMPLE_IMAGE_DELAY_MS"] ?? 3000)),
     previous: new WeakMap(),
@@ -62,8 +65,8 @@ export async function startServer(bots?: BotReactor): Promise<void> {
         Number(process.env["BOT_MISS_RATE"] ?? 0),
         Math.random,
         undefined,
-        async (host, image) => {
-          const account = images.accounts.get(host);
+        async (host, image, billing) => {
+          const account = images.accounts.get(host, billing);
           if (!account) throw new Error("OpenRouter disconnected");
           return describeImage(account.key, image);
         },

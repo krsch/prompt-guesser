@@ -42,6 +42,36 @@
           <p class="helper" id="image-price" aria-live="polite">
             Four free illustrations matched to the prompt.
           </p>
+          <button class="ghost" type="button" id="favorite" hidden>
+            Save preferred model
+          </button>
+          <details id="generation-settings" hidden>
+            <summary>Image settings</summary>
+            <label class="field">
+              Room style · optional
+              <textarea
+                id="system-prompt"
+                rows="2"
+                maxlength="500"
+                placeholder="Paint each scene as a vintage travel poster."
+              ></textarea>
+            </label>
+            <p class="helper">
+              Everyone sees this instruction. It goes before each secret prompt and does
+              not count toward guessing.
+            </p>
+            <div class="image-options">
+              <label class="field" hidden
+                >Aspect ratio<select id="aspect-ratio"></select
+              ></label>
+              <label class="field" hidden
+                >Resolution<select id="resolution"></select
+              ></label>
+            </div>
+            <p class="helper" id="resolution-cost" hidden>
+              Higher resolutions may cost more.
+            </p>
+          </details>
           <label id="vision-setting" class="helper" hidden>
             <input type="checkbox" id="bot-vision" disabled />
             Let bots read generated images with Gemini 2.5 Flash Lite. One extra

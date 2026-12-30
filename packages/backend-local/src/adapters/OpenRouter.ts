@@ -1,3 +1,5 @@
+import type { ImageSettings } from "../core.js";
+import { imageResponse } from "./imageResponse.js";
 const base = "https://openrouter.ai/api/v1";
 
 // Leave ten seconds for the game to process the image before the default round timeout.
@@ -5,7 +7,8 @@ const generationTimeoutMs = 110_000;
 const metadataTimeoutMs = 15_000;
 
 async function request<T>(path: string, key?: string, body?: unknown): Promise<T> {
-  const response = await fetch(base + path, {
+  const send = path === "/images" ? imageResponse : fetch;
+  const response = await send(base + path, {
     method: body ? "POST" : "GET",
     headers: {
       "Content-Type": "application/json",
@@ -35,10 +38,17 @@ interface Model {
   readonly name: string;
   readonly architecture: { readonly input_modalities: readonly string[] };
   readonly supported_parameters?: {
+    readonly resolution?: { readonly values?: readonly string[] };
+    readonly aspect_ratio?: { readonly values?: readonly string[] };
     readonly input_references?: { readonly min?: number };
   };
 }
-export async function models(key: string): Promise<readonly string[]> {
+export interface ImageModel {
+  readonly id: string;
+  readonly aspectRatios: readonly string[];
+  readonly resolutions: readonly string[];
+}
+export async function modelCatalog(key: string): Promise<readonly ImageModel[]> {
   const { data } = await request<{ readonly data: readonly Model[] }>(
     "/images/models",
     key,
@@ -49,7 +59,14 @@ export async function models(key: string): Promise<readonly string[]> {
         m.architecture.input_modalities.includes("text") &&
         !m.supported_parameters?.input_references?.min,
     )
-    .map((m) => m.id);
+    .map((m) => ({
+      id: m.id,
+      aspectRatios: m.supported_parameters?.aspect_ratio?.values ?? [],
+      resolutions: m.supported_parameters?.resolution?.values ?? [],
+    }));
+}
+export async function models(key: string): Promise<readonly string[]> {
+  return (await modelCatalog(key)).map((m) => m.id);
 }
 
 interface Price {
@@ -81,11 +98,14 @@ export async function generateImage(
   key: string,
   model: string,
   prompt: string,
+  settings: ImageSettings = {},
 ): Promise<string> {
   const result = await request<{ readonly data: readonly Photo[] }>("/images", key, {
     model,
     prompt,
     response_format: "b64_json",
+    aspect_ratio: settings.aspectRatio,
+    resolution: settings.resolution,
   });
   const photo = result.data[0];
   if (photo?.b64_json) {

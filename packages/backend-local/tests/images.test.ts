@@ -17,6 +17,7 @@ import { createTestContext } from "./support/testContext.js";
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
 });
 
 it("connects a host via PKCE, bills only their selected model and allows offline replay", async () => {
@@ -31,14 +32,21 @@ it("connects a host via PKCE, bills only their selected model and allows offline
     openai: undefined,
   };
   const app = createBackendApp({ ...ctx, defaultConfig: ctx.config, images, port: 9999 });
-  const createRoom = async (imageModel: string, session = host): Promise<Response> =>
+  const createRoom = async (
+    imageModel: string,
+    session = host,
+    settings: object = {},
+  ): Promise<Response> =>
     app.request("/api/games", {
       method: "POST",
       headers: { Cookie: "pg-session=" + session.id, "Content-Type": "application/json" },
-      body: JSON.stringify({ imageModel }),
+      body: JSON.stringify({ imageModel, ...settings }),
     });
-  const loadOptions = async (model: string): Promise<ImageGenerationOptions> => {
-    const response = await createRoom(model);
+  const loadOptions = async (
+    model: string,
+    settings: object = {},
+  ): Promise<ImageGenerationOptions> => {
+    const response = await createRoom(model, host, settings);
     expect(response.status).toBe(201);
     const { id } = (await response.json()) as { id: string };
     const { lobby } = await ctx.gameStore.loadGame(id);
@@ -58,7 +66,14 @@ it("connects a host via PKCE, bills only their selected model and allows offline
     .mockResolvedValueOnce(
       Response.json({
         data: [
-          { id: "test/fast", architecture: { input_modalities: ["text"] } },
+          {
+            id: "test/fast",
+            supported_parameters: {
+              aspect_ratio: { values: ["16:9"] },
+              resolution: { values: ["1K"] },
+            },
+            architecture: { input_modalities: ["text"] },
+          },
           { id: "test/edit", architecture: { input_modalities: ["image"] } },
         ],
       }),
@@ -77,7 +92,11 @@ it("connects a host via PKCE, bills only their selected model and allows offline
   expect(await generator.generate("A lighthouse", await loadOptions("mock"))).toBe(
     "/samples/coast.svg",
   );
+  vi.stubEnv("CODEX_PREVIEW_HOST", "example.test");
   const redirect = new URL((await request("/connect")).headers.get("location") ?? "");
+  expect(redirect.searchParams.get("callback_url")).toBe(
+    "https://example.test/api/images/callback",
+  );
   expect(redirect.origin).toBe("https://openrouter.ai");
   expect(
     (await request("/callback?code=a", "GET", guest)).headers.get("location"),
@@ -92,16 +111,26 @@ it("connects a host via PKCE, bills only their selected model and allows offline
     replay: false,
     openai: false,
     models: ["test/fast"],
+    capabilities: [{ id: "test/fast", aspectRatios: ["16:9"], resolutions: ["1K"] }],
   });
   expect(await (await request("/price?model=test%2Ffast")).json()).toEqual({
     from: 0.02,
   });
   expect((await createRoom("test/fast", guest)).status).toBe(400);
   expect((await createRoom("test/edit")).status).toBe(400);
-  const options = await loadOptions("test/fast");
+  expect((await createRoom("test/fast", host, { aspectRatio: "3:2" })).status).toBe(400);
+  expect(
+    (await createRoom("test/fast", host, { systemPrompt: "a".repeat(501) })).status,
+  ).toBe(400);
+  const settings = {
+    systemPrompt: "Paint in oils",
+    aspectRatio: "16:9",
+    resolution: "1K",
+  };
+  const options = await loadOptions("test/fast", settings);
   expect(options).toEqual({
     host: "h",
-    config: { provider: "openrouter", model: "test/fast" },
+    config: { provider: "openrouter", model: "test/fast", ...settings },
   });
   await expect(
     generator.generate("lake", { ...options, host: guest.playerId }),
@@ -114,8 +143,10 @@ it("connects a host via PKCE, bills only their selected model and allows offline
       headers: expect.objectContaining({ Authorization: "Bearer secret" }),
       body: JSON.stringify({
         model: "test/fast",
-        prompt: "lake",
+        prompt: "Paint in oils\n\nlake",
         response_format: "b64_json",
+        aspect_ratio: "16:9",
+        resolution: "1K",
       }),
     }),
   );
@@ -282,5 +313,26 @@ it.each(["enabled", "disabled", "unavailable"])(
     } finally {
       vi.useRealTimers();
     }
+  },
+);
+
+it.each([
+  [400, "content_policy_violation", "image_moderation"],
+  [400, "bad aspect ratio", "image_settings"],
+  [401, "invalid key", "image_auth"],
+  [402, "no credits", "image_credits"],
+  [429, "rate limited", "image_rate_limit"],
+  [503, "offline", "image_unavailable"],
+  [504, "timeout", "image_timeout"],
+] as const)(
+  "classifies HTTP %i (%s) without exposing provider text",
+  async (status, body, reason) => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(new Response(body + " secret prompt", { status })),
+    );
+    await expect(
+      generateImage("token", "test/model", "secret prompt"),
+    ).rejects.toMatchObject({ reason, message: "Image provider HTTP " + status });
   },
 );

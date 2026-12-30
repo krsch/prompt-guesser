@@ -203,6 +203,8 @@ test("quick play is a regular room with human guests and removable bots", async 
   await expect(host.locator("#picture img")).toHaveCount(0);
   await submit(host, "A little cabin in the snow");
   await expect(host.locator("#phase-title")).toHaveText("Creating the image…");
+  await expect(host.locator("#timer")).toContainText("elapsed");
+  await expect(host.locator("#generation-wait")).toBeVisible();
   await expect(host.locator("#picture img")).toHaveCount(0);
   await expect(host.locator("#picture img")).toHaveAttribute("src", "/samples/cabin.svg");
   await expect(host.locator(".original")).toContainText("A little cabin in the snow", {
@@ -214,7 +216,13 @@ test("quick play is a regular room with human guests and removable bots", async 
 test("Quick play only requests bot vision after the host opts in", async ({ page }) => {
   await page.route("**/api/images", (route) =>
     route.fulfill({
-      json: { connected: true, models: ["test/fast"], openai: false, replay: false },
+      json: {
+        connected: true,
+        models: ["test/fast"],
+        capabilities: [{ id: "test/fast", aspectRatios: ["16:9"], resolutions: ["1K"] }],
+        openai: false,
+        replay: false,
+      },
     }),
   );
   await page.route("**/api/images/price?*", (route) =>
@@ -230,12 +238,24 @@ test("Quick play only requests bot vision after the host opts in", async ({ page
   await page.locator("#image-model").selectOption("test/fast");
   await expect(vision).not.toBeChecked();
   await expect(page.locator("#image-price")).toContainText("$0.02");
+  await page.locator("#favorite").click();
+  await page.reload();
+  await expect(page.locator("#image-model")).toHaveValue("mock");
+  await expect(page.locator("#image-model option").nth(1)).toHaveText("★ test/fast");
+  await page.locator("#image-model").selectOption("test/fast");
+  await page.locator("#generation-settings summary").click();
+  await page.locator("#system-prompt").fill("Oil painting");
+  await page.locator("#aspect-ratio").selectOption("16:9");
+  await page.locator("#resolution").selectOption("1K");
   await vision.check();
   const room = page.waitForRequest("**/api/games?mode=quick");
   await page.locator("#quick").click();
   expect((await room).postDataJSON()).toEqual({
     imageModel: "test/fast",
     botVision: true,
+    systemPrompt: "Oil painting",
+    aspectRatio: "16:9",
+    resolution: "1K",
   });
   await page.locator("#image-model").selectOption("mock");
   await expect(vision).not.toBeChecked();

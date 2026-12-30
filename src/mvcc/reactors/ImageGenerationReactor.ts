@@ -1,4 +1,8 @@
-import type { ImageGenerator } from "../../domain/ports/ImageGenerator.js";
+import {
+  ImageGenerationError,
+  type ImageFailure,
+  type ImageGenerator,
+} from "../../domain/ports/ImageGenerator.js";
 import { SetRoundImage } from "../commands/SetRoundImage.js";
 import { CommandError } from "../errors.js";
 import type { GameStateChange } from "../GameStore.js";
@@ -33,15 +37,17 @@ export class ImageGenerationReactor implements GameReactor {
     game: GameState,
     ctx: GameReactorContext,
   ): Promise<void> {
+    let failure: ImageFailure = "image_failure";
     let imageUrl: string | null;
     try {
       imageUrl = await this.imageGenerator.generate(prompt, {
         host: game.lobby.host,
         config: game.lobby.config.imageGeneration,
       });
-    } catch {
+    } catch (error) {
+      if (error instanceof ImageGenerationError) failure = error.reason;
       imageUrl = null;
     }
-    await ctx.service.run(game.id, new SetRoundImage(roundId, imageUrl));
+    await ctx.service.run(game.id, new SetRoundImage(roundId, imageUrl, failure));
   }
 }

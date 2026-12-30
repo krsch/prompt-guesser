@@ -1,3 +1,4 @@
+import type { ImageFailure } from "../../domain/ports/ImageGenerator.js";
 import { CommandError } from "../errors.js";
 import { validImageUrl } from "../rules.js";
 import { skipRound } from "../scoring.js";
@@ -9,6 +10,7 @@ export class SetRoundImage implements GameCommand {
   constructor(
     private readonly roundId: RoundId,
     private readonly imageUrl: string | null,
+    private readonly failure: ImageFailure = "image_failure",
   ) {}
 
   apply(state: GameState): CommandResult {
@@ -27,7 +29,7 @@ export class SetRoundImage implements GameCommand {
     const nextRound =
       this.imageUrl && validImageUrl(this.imageUrl)
         ? { ...round, imageUrl: this.imageUrl, phase: "guessing" as const }
-        : skipRound(round, "image_failure");
+        : skipRound(round, this.failure);
 
     return {
       kind: "ok",

@@ -1,7 +1,9 @@
+export { ImageGenerationError } from "@prompt-guesser/core/domain/ports/ImageGenerator.js";
 export { createGameConfig } from "@prompt-guesser/core/domain/GameConfig.js";
 export type {
   GameConfig,
   ImageGenerationConfig,
+  ImageSettings,
 } from "@prompt-guesser/core/domain/GameConfig.js";
 export type {
   ImageGenerator,

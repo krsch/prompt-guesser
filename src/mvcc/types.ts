@@ -1,4 +1,5 @@
 import type { GameConfig } from "../domain/GameConfig.js";
+import type { ImageFailure } from "../domain/ports/ImageGenerator.js";
 import type { CommandError, StateFailureError } from "./errors.js";
 
 export type GameId = string;
@@ -42,6 +43,7 @@ export interface PromptRound extends BeforeImage {
 
 export interface GeneratingRound extends BeforeImage {
   readonly phase: "generating";
+  readonly generationStartedAt?: number;
   readonly originalPrompt: string;
   readonly scores?: never;
 }
@@ -75,7 +77,7 @@ export type SkippedRound = BeforeImage & {
 } & (
     | { readonly reason: "prompt_timeout"; readonly originalPrompt?: never }
     | {
-        readonly reason: "image_failure" | "image_timeout";
+        readonly reason: ImageFailure;
         readonly originalPrompt: string;
       }
   );

@@ -36,8 +36,27 @@ function room({ id: self, now }: Session): void {
   let version = 0;
   let countdown: number | undefined;
   const timer = byId("timer");
-  function setTimer(deadline?: number): void {
+  function setTimer(deadline?: number, generatingSince?: number): void {
+    byId("generation-wait").hidden = generatingSince === undefined;
     window.clearInterval(countdown);
+    if (generatingSince !== undefined) {
+      timer.hidden = false;
+      const tick = (): void => {
+        const seconds = Math.max(0, Math.floor((now() - generatingSince) / 1000));
+        timer.textContent = seconds + "s elapsed";
+        const tip =
+          seconds < 10
+            ? "When the picture appears, look for details that could make a bluff convincing."
+            : seconds < 30
+              ? "Still working. Keep your decoy close to what you see in the picture."
+              : "Still waiting for the image provider. You can stay on this page.";
+        const label = byId("wait-tip");
+        if (label.textContent !== tip) label.textContent = tip;
+      };
+      tick();
+      countdown = window.setInterval(tick, 1000);
+      return;
+    }
     timer.hidden = deadline === undefined;
     if (deadline === undefined) return;
     const tick = (): void => {
@@ -97,6 +116,20 @@ function room({ id: self, now }: Session): void {
         button("Go to lobby", () => location.assign(invite)),
       );
       return;
+    }
+    const image = lobby.config.imageGeneration;
+    byId("image-rules").hidden = !("model" in image);
+    if ("model" in image) {
+      const options =
+        image.provider === "openrouter" ? [image.aspectRatio, image.resolution] : [];
+      byId("room-model").textContent = [
+        image.model,
+        ...options,
+        lobby.config.botVision ? "Bot vision on" : "",
+      ]
+        .filter(Boolean)
+        .join(" · ");
+      byId("room-style").textContent = image.systemPrompt ?? "";
     }
     const result = round?.outcome === "scored" ? results(round) : null;
     byId("roster-title").textContent = result
@@ -213,6 +246,7 @@ function room({ id: self, now }: Session): void {
       round.promptStartedAt === undefined
         ? undefined
         : round.promptStartedAt + lobby.config.promptDurationMs,
+      round.generationStartedAt,
     );
     picture(round.imageUrl, round.imageUrl?.startsWith("/samples/") ?? false);
     const endpoint = path + "/rounds/" + encodeURIComponent(round.id);

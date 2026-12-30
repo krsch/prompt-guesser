@@ -1,5 +1,5 @@
 import type { ImageGenerator, Logger } from "../core.js";
-
+import { imageResponse } from "./imageResponse.js";
 interface OpenAIImageGeneratorOptions {
   readonly apiKey: string;
   readonly model?: string;
@@ -38,11 +38,12 @@ export class OpenAIImageGenerator implements ImageGenerator {
   async generate(prompt: string): Promise<string> {
     const cached = this.#cache.get(prompt);
     if (cached) {
-      this.#logger?.debug?.("Returning cached image", { prompt });
+      this.#logger?.debug?.("Returning cached image");
       return cached;
     }
 
-    const response = await fetch("https://api.openai.com/v1/images/generations", {
+    const response = await imageResponse("https://api.openai.com/v1/images/generations", {
+      signal: AbortSignal.timeout(110000),
       method: "POST",
       headers: {
         Authorization: `Bearer ${this.#apiKey}`,
@@ -55,11 +56,6 @@ export class OpenAIImageGenerator implements ImageGenerator {
       }),
     });
 
-    if (!response.ok) {
-      const text = await response.text();
-      throw new Error(`OpenAI image generation failed: ${response.status} ${text}`);
-    }
-
     const payload = (await response.json()) as OpenAIImageResponse;
     const photo = payload.data[0];
     const url = photo?.b64_json ? "data:image/png;base64," + photo.b64_json : photo?.url;
@@ -70,7 +66,7 @@ export class OpenAIImageGenerator implements ImageGenerator {
 
     // eslint-disable-next-line functional/immutable-data
     this.#cache.set(prompt, url);
-    this.#logger?.info?.("Image generated", { prompt });
+    this.#logger?.info?.("Image generated");
     return url;
   }
 }

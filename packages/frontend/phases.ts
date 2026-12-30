@@ -5,6 +5,26 @@ import { displayBallot } from "./ballot.js";
 import { results } from "./results.js";
 import { byId } from "./shared.js";
 
+const skipMessages: Record<NonNullable<VisibleRoundState["reason"]>, string> = {
+  prompt_timeout: "The prompt deadline passed.",
+  image_failure:
+    "The provider returned no usable image. Try a different prompt or model.",
+  image_timeout: "Image generation timed out. Try a faster model.",
+  image_auth:
+    "The image provider connection is unavailable. The host should check the account or reconnect in the lobby.",
+  image_credits:
+    "The image account has insufficient credits. The host can top up or start a free local room.",
+  image_rate_limit:
+    "The image provider is busy. Wait a moment before starting another round.",
+  image_moderation:
+    "The provider’s safety filter blocked this request. Try a different prompt.",
+  image_settings:
+    "The provider rejected the request. Check the prompt and room settings.",
+  image_unavailable:
+    "The image model is unavailable. Try again later or choose another model.",
+  image_network: "The server couldn’t reach the image provider. Try again later.",
+};
+
 export type Mine = ReturnType<typeof privateRound>;
 export function node<K extends keyof HTMLElementTagNameMap>(
   tag: K,
@@ -215,11 +235,7 @@ export function renderRound(
         heading(
           "No points awarded",
           "Round skipped",
-          round.reason === "image_timeout"
-            ? "Image generation timed out."
-            : round.reason === "image_failure"
-              ? "The image could not be generated."
-              : "The prompt deadline passed.",
+          skipMessages[round.reason ?? "image_failure"],
         );
         break;
       }

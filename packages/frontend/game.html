@@ -29,6 +29,10 @@
           </div>
           <h1 id="phase-title" aria-live="polite"></h1>
           <p id="description"></p>
+          <div id="generation-wait" hidden>
+            <div class="ink" aria-hidden="true"></div>
+            <p class="helper" id="wait-tip"></p>
+          </div>
           <div id="content">
             <div id="picture" hidden></div>
             <div id="actions" class="stack"></div>
@@ -38,6 +42,11 @@
         <aside class="card stack">
           <h2 id="roster-title">Players</h2>
           <ol class="player-list" id="player-list"></ol>
+          <div id="image-rules" hidden>
+            <p class="eyebrow">Room images</p>
+            <div id="room-model"></div>
+            <p class="helper" id="room-style"></p>
+          </div>
           <div id="leave" class="stack"></div>
         </aside>
       </div>

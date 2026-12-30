@@ -1,13 +1,13 @@
 import { createHash, randomBytes } from "node:crypto";
 
-import { exchange, models } from "./adapters/OpenRouter.js";
+import { exchange, modelCatalog, type ImageModel } from "./adapters/OpenRouter.js";
 import type { PlayerId } from "./core.js";
 import type { Session, SessionStore } from "./session.js";
 
 interface Account {
   readonly session: Session;
   readonly key: string;
-  readonly catalog: readonly string[];
+  readonly catalog: readonly ImageModel[];
 }
 
 export class OpenRouterAccounts {
@@ -53,9 +53,9 @@ export class OpenRouterAccounts {
   async catalog(session: Session): Promise<readonly string[]> {
     const account = this.accounts.get(session);
     if (!account) return [];
-    const catalog = await models(account.key);
+    const catalog = await modelCatalog(account.key);
     if (this.accounts.get(session) !== account) return [];
     this.accounts.set(session, { ...account, catalog });
-    return catalog;
+    return catalog.map((m) => m.id);
   }
 }

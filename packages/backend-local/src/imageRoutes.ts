@@ -11,15 +11,21 @@ export function attachImageRoutes(
 ): void {
   const auth = requireSession(sessions);
   app.get("/api/images/connect", auth, (c) => {
-    const callback = new URL("/api/images/callback", c.req.url).href;
+    const previewHost = process.env["CODEX_PREVIEW_HOST"];
+    const origin = previewHost ? `https://${previewHost}` : c.req.url;
+    const callback = new URL("/api/images/callback", origin).href;
     return c.redirect(accounts.connect(c.get("session"), callback));
   });
   app.get("/api/images/callback", auth, async (c) => {
     c.header("Referrer-Policy", "no-referrer");
-    const connected = await accounts
-      .complete(c.get("session"), c.req.query("code"))
-      .catch(() => false);
-    return c.redirect(connected ? "/lobby" : "/lobby?connect=failed");
+    try {
+      const connected = await accounts.complete(c.get("session"), c.req.query("code"));
+      return c.redirect(connected ? "/lobby" : "/lobby?connect=failed");
+    } catch (error) {
+      const status =
+        error instanceof Error && /^OpenRouter HTTP (\d{3})$/.exec(error.message);
+      return c.redirect("/lobby?connect=" + (status ? status[1] : "network"));
+    }
   });
   app.delete("/api/images/account", auth, (c) => {
     accounts.disconnect(c.get("session"));
@@ -33,12 +39,16 @@ export function attachImageRoutes(
       replay: previous.has(session),
       openai: !!openai,
       models,
+      capabilities:
+        accounts
+          .get(session.playerId)
+          ?.catalog.filter((m) => m.aspectRatios.length || m.resolutions.length) ?? [],
     });
   });
   app.get("/api/images/price", auth, async (c) => {
     const account = accounts.get(c.get("playerId"));
     const model = c.req.query("model");
-    if (!model || !account?.catalog.includes(model)) return c.json({}, 400);
+    if (!model || !account?.catalog.some((m) => m.id === model)) return c.json({}, 400);
     try {
       const prices = await pricing(account.key, model);
       const costs = prices

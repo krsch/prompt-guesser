@@ -558,3 +558,60 @@ textarea {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+#generation-settings {
+  margin-block: 0.75rem;
+}
+#generation-settings summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+#generation-settings .field {
+  margin-top: 0.75rem;
+}
+#system-prompt {
+  min-height: 4rem;
+  width: 100%;
+  resize: vertical;
+}
+.image-options {
+  display: flex;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+.image-options .field {
+  flex: 1 1 10rem;
+}
+#image-rules {
+  overflow-wrap: anywhere;
+  border-top: 1px solid var(--border);
+  padding-top: 1rem;
+}
+#room-style {
+  white-space: pre-wrap;
+}
+#generation-wait {
+  margin-block: 1.5rem;
+}
+.ink {
+  height: 0.45rem;
+  border-radius: 1rem;
+  background: linear-gradient(
+    100deg,
+    var(--accent-strong),
+    #44c2c9,
+    #b58af5,
+    var(--accent-strong)
+  );
+  background-size: 220% 100%;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ink {
+    animation: wash 3s ease-in-out infinite alternate;
+  }
+}
+@keyframes wash {
+  to {
+    background-position: 100% 0;
+  }
+}

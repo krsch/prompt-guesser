@@ -656,6 +656,7 @@ it("uses the configured generator, handles matches and shared decoys, and waits 
     await vi.advanceTimersByTimeAsync(15000);
     expect(generate).toHaveBeenCalledExactlyOnceWith(scenes[0].prompts[0], {
       host: "solo",
+      openRouterBilling: "personal",
       config: { provider: "mock" },
     });
     const round = (await ctx.gameStore.loadGame(id)).currentRound?.state;

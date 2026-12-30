@@ -107,6 +107,7 @@ it("connects a host via PKCE, bills only their selected model and allows offline
     redirect.searchParams.get("code_challenge"),
   );
   expect(await (await request("")).json()).toEqual({
+    serverAvailable: false,
     connected: true,
     replay: false,
     openai: false,
@@ -224,7 +225,7 @@ it("keeps catalog IDs intact and encodes each pricing URL segment", async () => 
   expect(mock).toHaveBeenCalledTimes(2);
 });
 
-it.each(["enabled", "disabled", "unavailable"])(
+it.each(["enabled", "disabled", "unavailable", "server"])(
   "plays Quick Play with vision %s",
   async (mode) => {
     vi.useFakeTimers();
@@ -238,7 +239,7 @@ it.each(["enabled", "disabled", "unavailable"])(
         new BotReactor(0, () => 0, undefined, describe),
       );
       const host = ctx.sessionStore.create({ id: "solo", name: "Solo" });
-      const accounts = new OpenRouterAccounts(ctx.sessionStore);
+      const accounts = new OpenRouterAccounts(ctx.sessionStore, "server-key");
       const images: ImageProviders = {
         accounts,
         previous: new WeakMap(),
@@ -260,7 +261,12 @@ it.each(["enabled", "disabled", "unavailable"])(
           },
           body: JSON.stringify(body),
         });
-      const room = { imageModel: "test/fast", botVision: mode !== "disabled" };
+      const billing = mode === "server" ? "server" : "personal";
+      const room = {
+        imageModel: "test/fast",
+        botVision: mode !== "disabled",
+        openRouterBilling: billing,
+      };
       expect((await request("/api/games?mode=quick", room)).status).toBe(400);
       const mock = vi
         .fn()
@@ -286,7 +292,7 @@ it.each(["enabled", "disabled", "unavailable"])(
       vi.stubGlobal("fetch", mock);
       accounts.connect(host, "https://example.com/callback");
       await accounts.complete(host, "code");
-      await accounts.catalog(host);
+      await accounts.catalog(host, billing);
       const created = await request("/api/games?mode=quick", room);
       const { id } = (await created.json()) as { id: string };
       const path = "/api/games/" + id + "/rounds/";
@@ -299,7 +305,7 @@ it.each(["enabled", "disabled", "unavailable"])(
       expect(round?.decoys).toHaveLength(3);
       expect(describe).toHaveBeenCalledTimes(mode === "disabled" ? 0 : 1);
       if (mode !== "disabled") {
-        expect(describe).toHaveBeenCalledWith("solo", image);
+        expect(describe).toHaveBeenCalledWith("solo", image, billing);
         const body = mock.mock.calls[2]?.[1].body;
         expect(body).toContain(image);
         expect(body).not.toContain("Private prompt");
@@ -336,3 +342,85 @@ it.each([
     ).rejects.toMatchObject({ reason, message: "Image provider HTTP " + status });
   },
 );
+
+it("uses only the selected account for server-funded images and pricing", async () => {
+  const ctx = createTestContext();
+  const host = ctx.sessionStore.create({ id: "h", name: "Host" });
+  const accounts = new OpenRouterAccounts(ctx.sessionStore, "private-server-key");
+  const images: ImageProviders = {
+    accounts,
+    previous: new WeakMap(),
+    sample: new SampleGenerator(0),
+    openai: undefined,
+  };
+  const app = createBackendApp({ ...ctx, defaultConfig: ctx.config, images, port: 9999 });
+  const headers = { Cookie: "pg-session=" + host.id, "Content-Type": "application/json" };
+  const create = (billing?: string): Promise<Response> =>
+    Promise.resolve(
+      app.request("/api/games", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({
+          imageModel: "test/fast",
+          openRouterBilling: billing,
+          botVision: true,
+        }),
+      }),
+    );
+  const mock = vi
+    .fn()
+    .mockResolvedValueOnce(
+      Response.json({
+        data: [{ id: "test/fast", architecture: { input_modalities: ["text"] } }],
+      }),
+    )
+    .mockResolvedValueOnce(
+      Response.json({
+        endpoints: [
+          { pricing: [{ billable: "output_image", unit: "image", cost_usd: 0.01 }] },
+        ],
+      }),
+    )
+    .mockResolvedValueOnce(Response.json({ data: [{ b64_json: "YWJj" }] }))
+    .mockResolvedValueOnce(Response.json({ key: "personal-key" }))
+    .mockResolvedValueOnce(Response.json({ data: [{ b64_json: "ZGVm" }] }));
+  vi.stubGlobal("fetch", mock);
+  const status = await (await app.request("/api/images", { headers })).json();
+  expect(status).toMatchObject({ serverAvailable: true, connected: false, models: [] });
+  expect(mock).not.toHaveBeenCalled();
+  const catalog = await (
+    await app.request("/api/images?billing=server", { headers })
+  ).json();
+  expect(catalog).toMatchObject({ connected: false, models: ["test/fast"] });
+  expect(JSON.stringify(catalog)).not.toContain("private-server-key");
+  expect((await create()).status).toBe(400);
+  expect((await create("unknown")).status).toBe(400);
+  const price = await app.request("/api/images/price?billing=server&model=test%2Ffast", {
+    headers,
+  });
+  expect(await price.json()).toEqual({ from: 0.01 });
+  const res = await create("server");
+  expect(res.status).toBe(201);
+  const game = (await res.json()) as { id: string };
+  expect(JSON.stringify(game)).not.toContain("private-server-key");
+  const { lobby } = await ctx.gameStore.loadGame(game.id);
+  expect(lobby.config).toMatchObject({ openRouterBilling: "server", botVision: true });
+  const generator = new ImageGeneratorRouter(images);
+  const options = {
+    host: host.playerId,
+    config: lobby.config.imageGeneration,
+    openRouterBilling: lobby.config.openRouterBilling,
+  };
+  await expect(
+    generator.generate("test", { ...options, openRouterBilling: "personal" }),
+  ).rejects.toThrow("disconnected");
+  await generator.generate("test", options);
+  accounts.connect(host, "https://example.com/callback");
+  await accounts.complete(host, "code");
+  await generator.generate("test", options);
+  for (const index of [0, 1, 2, 4])
+    expect(mock.mock.calls[index]?.[1].headers.Authorization).toBe(
+      "Bearer private-server-key",
+    );
+  expect(accounts.get(host.playerId)?.key).toBe("personal-key");
+});

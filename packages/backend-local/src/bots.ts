@@ -20,6 +20,7 @@ import {
   SubmitPrompt,
   SubmitVote,
   type GameState,
+  type OpenRouterBilling,
   type Player,
 } from "./core.js";
 
@@ -63,6 +64,7 @@ export class BotReactor implements GameReactor {
     private readonly describe?: (
       host: string,
       image: string,
+      billing: OpenRouterBilling,
     ) => Promise<readonly string[]>,
   ) {
     if (!(missRate >= 0 && missRate <= 1))
@@ -124,7 +126,11 @@ export class BotReactor implements GameReactor {
       !round.imageUrl.startsWith("/samples/")
     ) {
       // Share one request across bots, match retries and voting. Never block a game transition.
-      const strategy = this.describe(after.lobby.host, round.imageUrl)
+      const strategy = this.describe(
+        after.lobby.host,
+        round.imageUrl,
+        after.lobby.config.openRouterBilling,
+      )
         .then((captions) => strategyFromCaptions(captions, this.random))
         .catch(() => this.strategy);
       // eslint-disable-next-line functional/immutable-data -- one pending strategy per round

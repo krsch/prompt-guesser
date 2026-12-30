@@ -25,6 +25,7 @@ describe("ImageGenerationReactor", () => {
 
     expect(imageGenerator.generate).toHaveBeenCalledWith("prompt", {
       host: "p2",
+      openRouterBilling: "personal",
       config: { provider: "openrouter", model: "test/fast" },
     });
     expect(ctx.service.run).toHaveBeenCalledWith("game-1", expect.any(SetRoundImage));

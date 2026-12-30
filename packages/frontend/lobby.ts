@@ -1,4 +1,9 @@
 import { api, byId, message, session } from "./shared.js";
+const billing = byId<HTMLSelectElement>("billing");
+let catalogRequest = 0;
+billing.onchange = (): void => {
+  void loadModels();
+};
 const vision = byId<HTMLInputElement>("bot-vision");
 const picker = byId<HTMLSelectElement>("image-model");
 const styleInput = byId<HTMLTextAreaElement>("system-prompt");
@@ -85,6 +90,9 @@ async function enter(mode: "host" | "quick" | "join"): Promise<void> {
         ? {}
         : {
             imageModel: picker.value,
+            ...(billing.value === "server" && picker.value !== "mock"
+              ? { openRouterBilling: "server" }
+              : {}),
             ...settings(),
             botVision: vision.checked && !vision.disabled,
           },
@@ -111,6 +119,7 @@ byId<HTMLAnchorElement>("new-guest").onclick = (event): void => {
   location.assign("/login?next=" + encodeURIComponent(next));
 };
 function restore(): void {
+  billing.value = "personal";
   busy(true);
   void session()
     .then((player) => {
@@ -129,6 +138,10 @@ window.addEventListener("pageshow", (event) => {
 restore();
 
 async function loadModels(): Promise<void> {
+  const request = ++catalogRequest;
+  const server = billing.value === "server";
+  byId("vision-payer").textContent = billing.value;
+  byId("vision-setting").hidden = true;
   try {
     picker.options.length = 1;
     picker.value = "mock";
@@ -139,14 +152,22 @@ async function loadModels(): Promise<void> {
     vision.checked = false;
     const status = await api<{
       connected: boolean;
+      serverAvailable?: boolean;
       replay: boolean;
       openai: boolean;
       models: string[];
       capabilities?: Capability[];
-    }>("/images");
-    byId("connect").hidden = status.connected;
-    disconnect.hidden = !status.connected;
-    byId("vision-setting").hidden = !status.connected;
+    }>(server ? "/images?billing=server" : "/images");
+    if (request !== catalogRequest) return;
+    byId("billing-field").hidden = !status.serverAvailable;
+    if (server && !status.serverAvailable) {
+      billing.value = "personal";
+      await loadModels();
+      return;
+    }
+    byId("connect").hidden = server || status.connected;
+    disconnect.hidden = server || !status.connected;
+    byId("vision-setting").hidden = !server && !status.connected;
     if (status.replay)
       picker.add(new Option("Replay last OpenRouter image · free", "replay"));
     if (status.openai) picker.add(new Option("OpenAI · server billed", "openai"));
@@ -158,11 +179,14 @@ async function loadModels(): Promise<void> {
       else picker.add(option);
     }
     updatePreference();
-    if (status.connected && !status.models.length)
+    if ((server || status.connected) && !status.models.length)
       price.textContent =
         "No OpenRouter models available. Refresh to retry or use the offline sample.";
     const failure = new URLSearchParams(location.search).get("connect");
-    if (failure && !status.connected) {
+    if (!server && status.serverAvailable && !status.connected)
+      price.textContent =
+        "Local illustrations are free. Choose Server account above to use OpenRouter without signing in.";
+    if (!server && failure && !status.connected) {
       if (failure === "network")
         price.textContent =
           "The game server couldn’t reach OpenRouter to finish sign-in.";
@@ -172,6 +196,7 @@ async function loadModels(): Promise<void> {
       else price.textContent = "Sign-in expired or was canceled. Please reconnect.";
     }
   } catch {
+    if (request !== catalogRequest) return;
     price.textContent = "Model list unavailable. Offline play is available.";
   }
 }
@@ -188,6 +213,8 @@ disconnect.onclick = async (): Promise<void> => {
 
 picker.onchange = async (): Promise<void> => {
   const model = picker.value;
+  const request = catalogRequest;
+  const server = billing.value === "server";
   const info = capabilities.find((item) => item.id === model);
   fill(ratio, info?.aspectRatios ?? []);
   fill(resolution, info?.resolutions ?? []);
@@ -195,7 +222,7 @@ picker.onchange = async (): Promise<void> => {
   byId("generation-settings").hidden = model === "mock" || model === "replay";
   favorite.hidden = ["mock", "replay", "openai"].includes(model);
   updatePreference();
-  vision.disabled = model === "mock" || disconnect.hidden;
+  vision.disabled = model === "mock" || byId("vision-setting").hidden;
   if (vision.disabled) vision.checked = false;
   if (model === "mock" || model === "replay") {
     price.textContent =
@@ -208,14 +235,20 @@ picker.onchange = async (): Promise<void> => {
     price.textContent = "Each new prompt uses the server’s OpenAI account.";
     return;
   }
-  const notice = "Each round uses your OpenRouter credits.";
+  const notice = server
+    ? "Each round uses the server’s OpenRouter credits."
+    : "Each round uses your OpenRouter credits.";
   price.textContent = notice;
   try {
-    const path = "/images/price?model=" + encodeURIComponent(model);
+    const path =
+      "/images/price?model=" +
+      encodeURIComponent(model) +
+      (server ? "&billing=server" : "");
     const { from } = await api<{ from: number | null }>(path);
-    if (model === picker.value && typeof from === "number")
+    if (request === catalogRequest && model === picker.value && typeof from === "number")
       price.textContent = notice + " From $" + from + " per image, plus any input costs.";
   } catch {
-    if (model === picker.value) price.textContent = notice + " Price unavailable.";
+    if (request === catalogRequest && model === picker.value)
+      price.textContent = notice + " Price unavailable.";
   }
 };

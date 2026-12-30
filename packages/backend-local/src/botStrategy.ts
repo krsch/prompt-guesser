@@ -12,7 +12,13 @@ export interface BotStrategy {
 }
 
 export class CaptionStrategy implements BotStrategy {
-  constructor(private readonly random: () => number = Math.random) {}
+  constructor(
+    private readonly random: () => number = Math.random,
+    private readonly description?: {
+      readonly prompts: readonly string[];
+      readonly keywords: readonly string[];
+    },
+  ) {}
 
   prompt(previousImage: string | undefined): string {
     const scene = pick(
@@ -24,7 +30,9 @@ export class CaptionStrategy implements BotStrategy {
 
   decoy(image: string, ownMatch: string | undefined): string {
     const scene =
-      scenes.find((candidate) => candidate.url === image) ?? pick(scenes, this.random);
+      this.description ??
+      scenes.find((candidate) => candidate.url === image) ??
+      pick(scenes, this.random);
     const pool: readonly string[] = scene.prompts;
     return pick(
       ownMatch
@@ -35,10 +43,31 @@ export class CaptionStrategy implements BotStrategy {
   }
 
   vote(image: string, choices: readonly Choice[]): number {
-    const keywords = scenes.find((candidate) => candidate.url === image)?.keywords ?? [];
+    const keywords =
+      this.description?.keywords ??
+      scenes.find((candidate) => candidate.url === image)?.keywords ??
+      [];
     const weighted = choices.flatMap((choice) =>
       Array.from({ length: 1 + relevance(choice.text, keywords) }, () => choice.index),
     );
     return pick(weighted, this.random);
   }
+}
+
+export function strategyFromCaptions(
+  captions: readonly string[],
+  random: () => number,
+): BotStrategy {
+  const prompts = [
+    ...new Map(captions.map((text) => [comparisonKey(text), text])).values(),
+  ].filter((text) => comparisonKey(text));
+  if (prompts.length < 2) throw new Error("Need two distinct captions for a match retry");
+  const keywords = [
+    ...new Set(
+      prompts
+        .flatMap((text) => comparisonKey(text).split(" "))
+        .filter((word) => word.length > 3),
+    ),
+  ];
+  return new CaptionStrategy(random, { prompts, keywords });
 }

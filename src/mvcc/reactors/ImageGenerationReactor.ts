@@ -3,6 +3,7 @@ import { SetRoundImage } from "../commands/SetRoundImage.js";
 import { CommandError } from "../errors.js";
 import type { GameStateChange } from "../GameStore.js";
 import type { GameReactor, GameReactorContext } from "../reactors.js";
+import type { GameState } from "../types.js";
 
 export class ImageGenerationReactor implements GameReactor {
   constructor(private readonly imageGenerator: ImageGenerator) {}
@@ -18,7 +19,7 @@ export class ImageGenerationReactor implements GameReactor {
     if (before?.id === after.id && before.phase === "generating") return;
 
     // A slow provider must not block the prompt acknowledgement or the round timer.
-    void this.generate(after.originalPrompt, after.id, change.after.id, ctx).catch(
+    void this.generate(after.originalPrompt, after.id, change.after, ctx).catch(
       (error: unknown) => {
         if (error instanceof CommandError) return; // A timeout or newer round won the race.
         ctx.logger.error("Unable to apply image result", { roundId: after.id, error });
@@ -29,15 +30,18 @@ export class ImageGenerationReactor implements GameReactor {
   private async generate(
     prompt: string,
     roundId: string,
-    gameId: string,
+    game: GameState,
     ctx: GameReactorContext,
   ): Promise<void> {
     let imageUrl: string | null;
     try {
-      imageUrl = await this.imageGenerator.generate(prompt);
+      imageUrl = await this.imageGenerator.generate(prompt, {
+        host: game.lobby.host,
+        config: game.lobby.config.imageGeneration,
+      });
     } catch {
       imageUrl = null;
     }
-    await ctx.service.run(gameId, new SetRoundImage(roundId, imageUrl));
+    await ctx.service.run(game.id, new SetRoundImage(roundId, imageUrl));
   }
 }

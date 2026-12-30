@@ -8,12 +8,12 @@ interface OpenAIImageGeneratorOptions {
 }
 
 interface OpenAIImageResponse {
-  readonly data: readonly { readonly url?: string }[];
+  readonly data: readonly { readonly b64_json?: string; readonly url?: string }[];
 }
 
 export class OpenAIImageGenerator implements ImageGenerator {
   readonly #apiKey: string;
-  readonly #model: string;
+  readonly model: string;
   readonly #size: string;
   // eslint-disable-next-line functional/prefer-readonly-type
   #cache: Map<string, string> = new Map();
@@ -30,7 +30,7 @@ export class OpenAIImageGenerator implements ImageGenerator {
     }
 
     this.#apiKey = apiKey;
-    this.#model = model;
+    this.model = model;
     this.#size = size;
     this.#logger = logger;
   }
@@ -49,7 +49,7 @@ export class OpenAIImageGenerator implements ImageGenerator {
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
-        model: this.#model,
+        model: this.model,
         prompt,
         size: this.#size,
       }),
@@ -61,7 +61,8 @@ export class OpenAIImageGenerator implements ImageGenerator {
     }
 
     const payload = (await response.json()) as OpenAIImageResponse;
-    const url = payload.data[0]?.url;
+    const photo = payload.data[0];
+    const url = photo?.b64_json ? "data:image/png;base64," + photo.b64_json : photo?.url;
 
     if (!url) {
       throw new Error("OpenAI response did not include an image URL");

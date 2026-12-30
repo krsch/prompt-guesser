@@ -31,7 +31,7 @@ function report(error: unknown): void {
   );
 }
 
-function room({ id: self, now, sample }: Session): void {
+function room({ id: self, now }: Session): void {
   let latest: VisibleGameState | undefined;
   let version = 0;
   let countdown: number | undefined;
@@ -214,7 +214,7 @@ function room({ id: self, now, sample }: Session): void {
         ? undefined
         : round.promptStartedAt + lobby.config.promptDurationMs,
     );
-    picture(round.imageUrl, sample);
+    picture(round.imageUrl, round.imageUrl?.startsWith("/samples/") ?? false);
     const endpoint = path + "/rounds/" + encodeURIComponent(round.id);
     const show = (mine: Mine | null): void => {
       if (current !== version) return;

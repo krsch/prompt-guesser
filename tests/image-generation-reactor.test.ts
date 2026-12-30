@@ -19,7 +19,10 @@ describe("ImageGenerationReactor", () => {
 
     await reactor.handle({ before, after }, ctx, "ok");
 
-    expect(imageGenerator.generate).toHaveBeenCalledWith("prompt");
+    expect(imageGenerator.generate).toHaveBeenCalledWith("prompt", {
+      host: "p2",
+      config: { provider: "openrouter", model: "test/fast" },
+    });
     expect(ctx.service.run).toHaveBeenCalledWith("game-1", expect.any(SetRoundImage));
   });
 
@@ -68,7 +71,9 @@ function makeGameState({
   originalPrompt: string | undefined;
   imageUrl: string | undefined;
 }): GameState {
-  const config = createGameConfig();
+  const config = createGameConfig({
+    imageGeneration: { provider: "openrouter", model: "test/fast" },
+  });
   const roundState: RoundState = {
     id: "round-1",
     players: ["p1", "p2"],
@@ -89,7 +94,7 @@ function makeGameState({
   return {
     id: "game-1",
     players: Object.fromEntries(["p1", "p2", "p3"].map((id) => [id, { id, name: id }])),
-    lobby: { host: "p1", players: ["p1"], config },
+    lobby: { host: "p2", players: ["p1", "p2"], config },
     currentRound: {
       id: "round-1",
       state: roundState,

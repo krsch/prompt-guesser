@@ -9,7 +9,11 @@ import type {
 import { ballot, matched } from "@prompt-guesser/core/mvcc/rules.js";
 import type { CommandResult, GameCommand } from "@prompt-guesser/core/mvcc/types.js";
 
-import { CaptionStrategy, type BotStrategy } from "./botStrategy.js";
+import {
+  strategyFromCaptions,
+  CaptionStrategy,
+  type BotStrategy,
+} from "./botStrategy.js";
 import {
   JoinLobby,
   SubmitDecoy,
@@ -51,10 +55,15 @@ export class AddBot implements GameCommand {
 
 // These players never need a guest cookie. The service still validates every action.
 export class BotReactor implements GameReactor {
+  private readonly strategies = new Map<string, Promise<BotStrategy>>();
   constructor(
     private readonly missRate = 0,
     private readonly random: () => number = Math.random,
     private readonly strategy: BotStrategy = new CaptionStrategy(random),
+    private readonly describe?: (
+      host: string,
+      image: string,
+    ) => Promise<readonly string[]>,
   ) {
     if (!(missRate >= 0 && missRate <= 1))
       throw new Error("BOT_MISS_RATE must be between 0 and 1");
@@ -66,6 +75,15 @@ export class BotReactor implements GameReactor {
   ): Promise<void> {
     const round = after.currentRound?.state;
     const previous = before.currentRound?.state;
+    if (
+      previous &&
+      (previous.id !== round?.id ||
+        round.phase === "finished" ||
+        round.phase === "failed")
+    ) {
+      // eslint-disable-next-line functional/immutable-data -- discard completed round captions
+      this.strategies.delete(after.id);
+    }
     if (!round) return;
     const bots = round.players.filter((id) => after.players[id]?.bot);
     if (!bots.length) return;
@@ -97,20 +115,47 @@ export class BotReactor implements GameReactor {
     if (round.phase !== "guessing" && round.phase !== "voting") return;
 
     const guessers = bots.filter((id) => id !== round.activePlayer);
+    if (
+      entered &&
+      round.phase === "guessing" &&
+      guessers.length &&
+      after.lobby.config.botVision &&
+      this.describe &&
+      !round.imageUrl.startsWith("/samples/")
+    ) {
+      // Share one request across bots, match retries and voting. Never block a game transition.
+      const strategy = this.describe(after.lobby.host, round.imageUrl)
+        .then((captions) => strategyFromCaptions(captions, this.random))
+        .catch(() => this.strategy);
+      // eslint-disable-next-line functional/immutable-data -- one pending strategy per round
+      this.strategies.set(after.id, strategy);
+    }
+    const pending = this.strategies.get(after.id);
+    const decide = (play: (strategy: BotStrategy) => void): void => {
+      if (!pending) play(this.strategy);
+      else
+        void pending
+          .then((strategy) => {
+            if (this.strategies.get(after.id) === pending) play(strategy);
+          })
+          .catch(() => ctx.logger.error("Bot decision failed"));
+    };
     if (round.phase === "guessing") {
       // Independent draws allow duplicate decoys and exact matches. Only the
       // matching player gets a second turn, just like the human submission form.
       for (const id of guessers) {
         const justMatched = matched(round, id) && previous && !matched(previous, id);
         if (!entered && !justMatched) continue;
-        schedule(
-          new SubmitDecoy(
-            round.id,
-            id,
-            this.strategy.decoy(round.imageUrl, round.matches[id]),
+        decide((strategy) =>
+          schedule(
+            new SubmitDecoy(
+              round.id,
+              id,
+              strategy.decoy(round.imageUrl, round.matches[id]),
+            ),
+            4500,
+            14000,
           ),
-          4500,
-          14000,
         );
       }
     }
@@ -121,10 +166,12 @@ export class BotReactor implements GameReactor {
         const choices = options
           .filter((option) => !option.authors.includes(id))
           .map(({ text, index }) => ({ text, index }));
-        schedule(
-          new SubmitVote(round.id, id, this.strategy.vote(round.imageUrl, choices)),
-          3000,
-          9500,
+        decide((strategy) =>
+          schedule(
+            new SubmitVote(round.id, id, strategy.vote(round.imageUrl, choices)),
+            3000,
+            9500,
+          ),
         );
       }
     }

@@ -4,7 +4,16 @@ import { Hono } from "hono";
 import type { Context, Next } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { randomUUID } from "node:crypto";
-import { trim, minLength, number, object, optional, pipe, string } from "valibot";
+import {
+  boolean,
+  trim,
+  minLength,
+  number,
+  object,
+  optional,
+  pipe,
+  string,
+} from "valibot";
 
 import { asDomainError } from "@prompt-guesser/core/mvcc/errors.js";
 import { privateRound } from "@prompt-guesser/core/mvcc/visibility.js";
@@ -28,6 +37,8 @@ import {
   type MessageBus,
   type GameService,
 } from "./core.js";
+import { attachImageRoutes } from "./imageRoutes.js";
+import { selectImageConfig, type ImageProviders } from "./images.js";
 import { loginGuest, logout, requireSession, type SessionStore } from "./session.js";
 
 const MAX_JSON_BYTES = 64 * 1024;
@@ -40,8 +51,8 @@ export interface EventBus extends MessageBus {
 }
 
 export interface CreateBackendAppOptions {
+  readonly images?: ImageProviders;
   readonly port: number;
-  readonly imageSource?: "generated" | "sample";
   readonly gameStore: GameStore;
   readonly bus: EventBus;
   readonly defaultConfig: GameConfig;
@@ -52,19 +63,23 @@ export interface CreateBackendAppOptions {
 
 export function createBackendApp({
   port,
-  imageSource = "generated",
   gameStore,
   bus: _bus,
   defaultConfig,
   logger,
   service,
   sessionStore,
+  images,
 }: CreateBackendAppOptions): Hono {
   const app = new Hono();
   const playerSchema = object({
     playerId: pipe(string(), minLength(1)),
   }) satisfies StandardSchemaV1;
   const auth = requireSession(sessionStore);
+  const roomSchema = object({
+    botVision: optional(boolean(), false),
+    imageModel: optional(pipe(string(), minLength(1))),
+  }) satisfies StandardSchemaV1;
   const startRoundSchema = object({
     activePlayer: optional(pipe(string(), minLength(1))),
   }) satisfies StandardSchemaV1;
@@ -110,6 +125,7 @@ export function createBackendApp({
     return c.res;
   });
 
+  if (images) attachImageRoutes(app, sessionStore, images);
   app.get("/api/health", (c: Context) =>
     c.json({ ok: true, timestamp: Date.now(), config: { port } }),
   );
@@ -125,7 +141,6 @@ export function createBackendApp({
   );
 
   app.get("/api/session", auth, (c) => {
-    c.header("X-Image-Source", imageSource);
     c.header("X-Server-Time", String(Date.now()));
     return c.json(sessionStore.player(c.get("playerId")));
   });
@@ -134,37 +149,65 @@ export function createBackendApp({
     return c.body(null, 204);
   });
 
-  app.post("/api/games", auth, async (c) => {
-    const host = sessionStore.player(c.get("playerId"));
-    const gameId = createGameId();
-    let roster = [host];
-    if (c.req.query("mode") === "quick") {
-      for (let i = 0; i < 3; i++) roster = [...roster, newBot(roster)];
-    }
+  app.post(
+    "/api/games",
+    auth,
+    sValidator("json", roomSchema, handleValidationFailure),
+    async (c) => {
+      const { imageModel, botVision } = c.req.valid("json");
+      const host = sessionStore.player(c.get("playerId"));
+      const gameId = createGameId();
+      let roster = [host];
+      if (c.req.query("mode") === "quick") {
+        for (let i = 0; i < 3; i++) roster = [...roster, newBot(roster)];
+      }
 
-    try {
-      await gameStore.createGame({
-        id: gameId,
-        players: Object.fromEntries(roster.map((player) => [player.id, player])),
-        lobby: {
-          host: host.id,
-          players: roster.map((player) => player.id),
-          config: defaultConfig,
-        },
-      });
+      const imageGeneration =
+        imageModel === undefined
+          ? defaultConfig.imageGeneration
+          : images && selectImageConfig(images, c.get("session"), imageModel);
+      if (
+        botVision &&
+        (!images?.accounts.get(host.id) || imageGeneration?.provider === "mock")
+      )
+        return c.json(
+          {
+            error: {
+              message: "Connect OpenRouter and choose a generated image for bot vision.",
+            },
+          },
+          400,
+        );
+      if (!imageGeneration)
+        return c.json(
+          { error: { message: "Reconnect or select an available image model." } },
+          400,
+        );
 
-      const visible = projectVisibleState(await gameStore.loadGame(gameId));
-      return c.newResponse(JSON.stringify(visible), {
-        status: 201,
-        headers: {
-          "content-type": "application/json",
-          Location: `/api/games/${gameId}`,
-        },
-      });
-    } catch (error) {
-      return respondWithMappedError(c, error, logger, { action: "create_lobby" });
-    }
-  });
+      try {
+        await gameStore.createGame({
+          id: gameId,
+          players: Object.fromEntries(roster.map((player) => [player.id, player])),
+          lobby: {
+            host: host.id,
+            players: roster.map((player) => player.id),
+            config: { ...defaultConfig, imageGeneration, botVision },
+          },
+        });
+
+        const visible = projectVisibleState(await gameStore.loadGame(gameId));
+        return c.newResponse(JSON.stringify(visible), {
+          status: 201,
+          headers: {
+            "content-type": "application/json",
+            Location: `/api/games/${gameId}`,
+          },
+        });
+      } catch (error) {
+        return respondWithMappedError(c, error, logger, { action: "create_lobby" });
+      }
+    },
+  );
 
   app.get(
     "/api/games/:gameId",

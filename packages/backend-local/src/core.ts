@@ -1,6 +1,12 @@
 export { createGameConfig } from "@prompt-guesser/core/domain/GameConfig.js";
-export type { GameConfig } from "@prompt-guesser/core/domain/GameConfig.js";
-export type { ImageGenerator } from "@prompt-guesser/core/domain/ports/ImageGenerator.js";
+export type {
+  GameConfig,
+  ImageGenerationConfig,
+} from "@prompt-guesser/core/domain/GameConfig.js";
+export type {
+  ImageGenerator,
+  ImageGenerationOptions,
+} from "@prompt-guesser/core/domain/ports/ImageGenerator.js";
 export type { Logger } from "@prompt-guesser/core/domain/ports/Logger.js";
 export type { MessageBus } from "@prompt-guesser/core/domain/ports/MessageBus.js";
 

@@ -1,3 +1,4 @@
+import type { ImageFailure } from "../domain/ports/ImageGenerator.js";
 import { ballot, guessers, matched } from "./rules.js";
 import type {
   GuessingRound,
@@ -48,7 +49,7 @@ export function finishVoting(round: VotingRound): ScoredRound {
 
 export function skipRound(
   round: PromptRound | GeneratingRound,
-  imageReason: "image_failure" | "image_timeout" = "image_timeout",
+  imageReason: ImageFailure = "image_timeout",
 ): SkippedRound {
   const scores = Object.fromEntries(round.players.map((id) => [id, 0]));
   if (round.phase === "prompt")

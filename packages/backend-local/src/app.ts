@@ -8,6 +8,7 @@ import {
   boolean,
   trim,
   minLength,
+  maxLength,
   number,
   object,
   optional,
@@ -78,6 +79,9 @@ export function createBackendApp({
   const auth = requireSession(sessionStore);
   const roomSchema = object({
     botVision: optional(boolean(), false),
+    systemPrompt: optional(pipe(string(), trim(), maxLength(500))),
+    aspectRatio: optional(pipe(string(), minLength(1), maxLength(32))),
+    resolution: optional(pipe(string(), minLength(1), maxLength(32))),
     imageModel: optional(pipe(string(), minLength(1))),
   }) satisfies StandardSchemaV1;
   const startRoundSchema = object({
@@ -154,7 +158,8 @@ export function createBackendApp({
     auth,
     sValidator("json", roomSchema, handleValidationFailure),
     async (c) => {
-      const { imageModel, botVision } = c.req.valid("json");
+      const { imageModel, botVision, systemPrompt, aspectRatio, resolution } =
+        c.req.valid("json");
       const host = sessionStore.player(c.get("playerId"));
       const gameId = createGameId();
       let roster = [host];
@@ -162,10 +167,17 @@ export function createBackendApp({
         for (let i = 0; i < 3; i++) roster = [...roster, newBot(roster)];
       }
 
+      const settings = {
+        ...(systemPrompt ? { systemPrompt } : {}),
+        ...(aspectRatio ? { aspectRatio } : {}),
+        ...(resolution ? { resolution } : {}),
+      };
+      if (!imageModel && Object.keys(settings).length)
+        return c.json({ error: { message: "Choose an image model first." } }, 400);
       const imageGeneration =
         imageModel === undefined
           ? defaultConfig.imageGeneration
-          : images && selectImageConfig(images, c.get("session"), imageModel);
+          : images && selectImageConfig(images, c.get("session"), imageModel, settings);
       if (
         botVision &&
         (!images?.accounts.get(host.id) || imageGeneration?.provider === "mock")
@@ -180,7 +192,7 @@ export function createBackendApp({
         );
       if (!imageGeneration)
         return c.json(
-          { error: { message: "Reconnect or select an available image model." } },
+          { error: { message: "Check your connection, model and image settings." } },
           400,
         );
 

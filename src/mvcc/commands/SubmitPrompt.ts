@@ -15,6 +15,7 @@ export class SubmitPrompt implements GameCommand {
     private readonly roundId: RoundId,
     private readonly playerId: PlayerId,
     private readonly prompt: string,
+    private readonly submittedAt = Date.now(),
   ) {}
 
   apply(state: GameState): CommandResult {
@@ -46,6 +47,7 @@ export class SubmitPrompt implements GameCommand {
     const nextRound = {
       ...round,
       phase: "generating" as const,
+      generationStartedAt: this.submittedAt,
       originalPrompt: this.prompt,
     };
 

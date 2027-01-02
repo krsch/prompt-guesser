@@ -59,6 +59,14 @@ The room stores its image settings in `lobby.config.imageGeneration`. The local 
 
 Optional `OPENAI_API_KEY` makes server-billed OpenAI generation available to all hosts. Only enable this on a trusted server.
 
+For generated images, **Image settings** accepts a shared style instruction of up to 500 characters. The server prepends it to each prompt. Scoring still compares the original prompt alone. OpenRouter models show the aspect ratios and resolutions advertised in the catalog. These choices can change the final charge. **Save preferred model** stars the model on this browser, while new visits still default to free local images.
+
+During generation, the timer shows elapsed time. A skipped round shows a short explanation without exposing the secret prompt or raw provider response.
+
+### Cloud Preview
+
+Set `CODEX_PREVIEW_HOST` to the hosted preview hostname so OAuth returns to the public HTTPS callback. When the runtime requires an outbound proxy, launch Node with its managed HTTPS proxy and CA certificate settings. The preview launcher may omit them even when terminal requests work. No shared OpenRouter key is needed.
+
 ### Image tests
 
 `pnpm test` and CI use mocked responses. For one paid smoke test, set `OPENROUTER_TEST_KEY` in your shell to a separate, spending-limited key and run `pnpm test:live`. The default is `sourceful/riverflow-v2-fast`. Override with `OPENROUTER_TEST_MODEL`. The check skips generation with an error if the model is unavailable, pricing is missing, or any listed output image rate uses units other than images or exceeds $0.05 per image. This price check cannot guarantee the final charge.

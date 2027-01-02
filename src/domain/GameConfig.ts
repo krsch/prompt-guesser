@@ -1,8 +1,18 @@
+export interface ImageSettings {
+  readonly systemPrompt?: string;
+  readonly aspectRatio?: string;
+  readonly resolution?: string;
+}
+
 export type ImageGenerationConfig =
   | { readonly provider: "mock" }
   | { readonly provider: "replay"; readonly imageUrl: string }
-  | { readonly provider: "openai"; readonly model: string }
-  | { readonly provider: "openrouter"; readonly model: string };
+  | {
+      readonly provider: "openai";
+      readonly model: string;
+      readonly systemPrompt?: string;
+    }
+  | ({ readonly provider: "openrouter"; readonly model: string } & ImageSettings);
 
 export interface GameConfig {
   readonly botVision: boolean;

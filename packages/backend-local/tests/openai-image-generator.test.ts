@@ -92,7 +92,7 @@ describe("OpenAIImageGenerator", () => {
     const generator = new OpenAIImageGenerator({ apiKey: API_KEY });
 
     await expect(generator.generate("broken")).rejects.toThrowError(
-      "OpenAI image generation failed: 500 server exploded",
+      "Image provider HTTP 500",
     );
   });
 });

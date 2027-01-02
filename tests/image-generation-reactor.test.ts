@@ -1,11 +1,15 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { createGameConfig } from "../src/domain/GameConfig.js";
-import type { ImageGenerator } from "../src/domain/ports/ImageGenerator.js";
+import {
+  ImageGenerationError,
+  type ImageGenerator,
+} from "../src/domain/ports/ImageGenerator.js";
 import { SetRoundImage } from "../src/mvcc/commands/SetRoundImage.js";
 import { ImageGenerationReactor } from "../src/mvcc/reactors/ImageGenerationReactor.js";
 import type { GameReactorContext } from "../src/mvcc/reactors.js";
 import type { GameState, RoundState } from "../src/mvcc/types.js";
+import { projectVisibleState } from "../src/mvcc/visibility.js";
 
 describe("ImageGenerationReactor", () => {
   it("generates an image only when a prompt is newly added and no image exists", async () => {
@@ -133,4 +137,21 @@ it("records image failure as a skipped round with zero scores", async () => {
       },
     },
   });
+});
+
+it("publishes only the safe reason after a provider error", async () => {
+  const before = makeGameState({ originalPrompt: undefined, imageUrl: undefined });
+  const after = makeGameState({ originalPrompt: "private prompt", imageUrl: undefined });
+  const ctx = makeCtx();
+  const reactor = new ImageGenerationReactor({
+    generate: async (): Promise<string> => {
+      throw new ImageGenerationError("image_credits", "sensitive provider body");
+    },
+  });
+  await reactor.handle({ before, after }, ctx, "ok");
+  const result = vi.mocked(ctx.service.run).mock.calls[0]?.[1].apply(after);
+  if (result?.kind !== "ok") throw new Error("Missing image result");
+  const visible = projectVisibleState(result.state);
+  expect(visible.currentRound?.state.reason).toBe("image_credits");
+  expect(JSON.stringify(visible)).not.toMatch(/private prompt|sensitive provider body/);
 });

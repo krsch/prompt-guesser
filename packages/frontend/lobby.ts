@@ -1,6 +1,60 @@
 import { api, byId, message, session } from "./shared.js";
 const vision = byId<HTMLInputElement>("bot-vision");
 const picker = byId<HTMLSelectElement>("image-model");
+const styleInput = byId<HTMLTextAreaElement>("system-prompt");
+const ratio = byId<HTMLSelectElement>("aspect-ratio");
+const resolution = byId<HTMLSelectElement>("resolution");
+const favorite = byId<HTMLButtonElement>("favorite");
+const preferenceKey = "prompt-guesser:preferred-model";
+interface Capability {
+  id: string;
+  aspectRatios: string[];
+  resolutions: string[];
+}
+let capabilities: Capability[] = [];
+let preferred = "";
+try {
+  preferred = localStorage.getItem(preferenceKey) ?? "";
+} catch {
+  favorite.disabled = true;
+}
+function updatePreference(): void {
+  for (const option of Array.from(picker.options)) {
+    if (option.dataset["model"])
+      option.textContent = (option.value === preferred ? "★ " : "") + option.value;
+  }
+  favorite.textContent =
+    preferred === picker.value ? "Forget preferred model" : "Save preferred model";
+}
+favorite.onclick = (): void => {
+  const next = preferred === picker.value ? "" : picker.value;
+  try {
+    if (next) localStorage.setItem(preferenceKey, next);
+    else localStorage.removeItem(preferenceKey);
+    preferred = next;
+    updatePreference();
+  } catch {
+    favorite.textContent = "Browser storage unavailable";
+    favorite.disabled = true;
+  }
+};
+function fill(select: HTMLSelectElement, values: string[]): void {
+  select.replaceChildren(
+    new Option("Model default", ""),
+    ...values.map((value) => new Option(value, value)),
+  );
+  const label = select.closest("label");
+  if (label) label.hidden = !values.length;
+}
+function settings(): object {
+  if (["mock", "replay"].includes(picker.value)) return {};
+  const systemPrompt = styleInput.value.trim();
+  return {
+    ...(systemPrompt ? { systemPrompt } : {}),
+    ...(ratio.value ? { aspectRatio: ratio.value } : {}),
+    ...(resolution.value ? { resolution: resolution.value } : {}),
+  };
+}
 const price = byId("image-price");
 const disconnect = byId<HTMLButtonElement>("disconnect");
 const form = byId<HTMLFormElement>("join-form");
@@ -29,7 +83,11 @@ async function enter(mode: "host" | "quick" | "join"): Promise<void> {
           : "/games",
       mode === "join"
         ? {}
-        : { imageModel: picker.value, botVision: vision.checked && !vision.disabled },
+        : {
+            imageModel: picker.value,
+            ...settings(),
+            botVision: vision.checked && !vision.disabled,
+          },
     );
     location.assign("/game/" + encodeURIComponent(game.id));
   } catch (error) {
@@ -73,6 +131,10 @@ restore();
 async function loadModels(): Promise<void> {
   try {
     picker.options.length = 1;
+    picker.value = "mock";
+    byId("generation-settings").hidden = true;
+    favorite.hidden = true;
+    price.textContent = "Four free illustrations matched to the prompt.";
     vision.disabled = true;
     vision.checked = false;
     const status = await api<{
@@ -80,6 +142,7 @@ async function loadModels(): Promise<void> {
       replay: boolean;
       openai: boolean;
       models: string[];
+      capabilities?: Capability[];
     }>("/images");
     byId("connect").hidden = status.connected;
     disconnect.hidden = !status.connected;
@@ -87,12 +150,27 @@ async function loadModels(): Promise<void> {
     if (status.replay)
       picker.add(new Option("Replay last OpenRouter image · free", "replay"));
     if (status.openai) picker.add(new Option("OpenAI · server billed", "openai"));
-    for (const model of status.models) picker.add(new Option(model, model));
+    capabilities = status.capabilities ?? [];
+    for (const model of status.models) {
+      const option = new Option(model, model);
+      option.dataset["model"] = "true";
+      if (model === preferred) picker.add(option, 1);
+      else picker.add(option);
+    }
+    updatePreference();
     if (status.connected && !status.models.length)
       price.textContent =
         "No OpenRouter models available. Refresh to retry or use the offline sample.";
-    if (new URLSearchParams(location.search).has("connect"))
-      price.textContent = "OpenRouter connection failed. Please try again.";
+    const failure = new URLSearchParams(location.search).get("connect");
+    if (failure && !status.connected) {
+      if (failure === "network")
+        price.textContent =
+          "The game server couldn’t reach OpenRouter to finish sign-in.";
+      else if (/^\d{3}$/.test(failure))
+        price.textContent =
+          "OpenRouter rejected sign-in (HTTP " + failure + "). Please reconnect.";
+      else price.textContent = "Sign-in expired or was canceled. Please reconnect.";
+    }
   } catch {
     price.textContent = "Model list unavailable. Offline play is available.";
   }
@@ -110,6 +188,13 @@ disconnect.onclick = async (): Promise<void> => {
 
 picker.onchange = async (): Promise<void> => {
   const model = picker.value;
+  const info = capabilities.find((item) => item.id === model);
+  fill(ratio, info?.aspectRatios ?? []);
+  fill(resolution, info?.resolutions ?? []);
+  byId("resolution-cost").hidden = !info?.resolutions.length;
+  byId("generation-settings").hidden = model === "mock" || model === "replay";
+  favorite.hidden = ["mock", "replay", "openai"].includes(model);
+  updatePreference();
   vision.disabled = model === "mock" || disconnect.hidden;
   if (vision.disabled) vision.checked = false;
   if (model === "mock" || model === "replay") {

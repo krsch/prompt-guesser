@@ -1,5 +1,6 @@
 import { caseFold } from "unicode-case-folding";
 
+import { imageFailures } from "../domain/ports/ImageGenerator.js";
 import { StateFailureError } from "./errors.js";
 import type { PlayerId, RoundState } from "./types.js";
 
@@ -84,7 +85,7 @@ export function assertValidRoundState(state: RoundState): void {
   if (state.phase === "finished") {
     if (state.outcome !== "scored" && !skipped) fail("missing round outcome");
     if (skipped) {
-      if (!["prompt_timeout", "image_failure", "image_timeout"].includes(state.reason))
+      if (state.reason !== "prompt_timeout" && !imageFailures.includes(state.reason))
         fail("invalid skip reason");
       if (state.players.some((id) => state.scores?.[id] !== 0))
         fail("skipped round must have zero scores");

@@ -13,7 +13,13 @@ All items are non-binding; inclusion does not imply commitment to implement.
 - Use semantic similarity (embeddings) or text rules to prevent near-duplicates.
 - Provide warnings or request resubmission when prompts are too close.
 
-### 1.2 Mid-Game Joining
+### 1.2 Presence, host recovery and roster changes
+
+The [v0.1 lifecycle](design.md#2-from-lobby-to-rematch) freezes membership for a match. Reconnecting with the same session restores the existing seat. The following are deferred.
+
+- Track online presence and distinguish a temporary disconnect from a departure.
+- Decide whether to transfer host controls, elect a replacement or recover a permanently absent host. For now, reveal waits for the original host.
+- Define voluntary withdrawal, mid-match removal and any consequences for rotation, points and minimum roster size.
 
 - Allow new players to join an ongoing game.
 - Options:
@@ -75,7 +81,7 @@ All items are non-binding; inclusion does not imply commitment to implement.
 - Display AI-generated text caption for accessibility.
 - Provide text-only mode for screen reader users.
 - Mobile-friendly voting layout and responsive design.
-- Implement reconnect logic for disconnected players.
+- Explore cross-device recovery when the original guest session is unavailable.
 
 ---
 

@@ -4,6 +4,7 @@ export type {
   GameConfig,
   ImageGenerationConfig,
   ImageSettings,
+  OpenRouterBilling,
 } from "@prompt-guesser/core/domain/GameConfig.js";
 export type {
   ImageGenerator,

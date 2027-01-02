@@ -118,18 +118,25 @@ function room({ id: self, now }: Session): void {
       return;
     }
     const image = lobby.config.imageGeneration;
-    byId("image-rules").hidden = !("model" in image);
-    if ("model" in image) {
+    const usesRouter = image.provider === "openrouter" || lobby.config.botVision;
+    byId("image-rules").hidden = !("model" in image) && !usesRouter;
+    if ("model" in image || usesRouter) {
       const options =
         image.provider === "openrouter" ? [image.aspectRatio, image.resolution] : [];
       byId("room-model").textContent = [
-        image.model,
+        "model" in image ? image.model : "Replay",
+        usesRouter
+          ? lobby.config.openRouterBilling === "server"
+            ? "Server pays OpenRouter"
+            : "Host pays OpenRouter"
+          : "",
         ...options,
         lobby.config.botVision ? "Bot vision on" : "",
       ]
         .filter(Boolean)
         .join(" · ");
-      byId("room-style").textContent = image.systemPrompt ?? "";
+      byId("room-style").textContent =
+        "systemPrompt" in image ? (image.systemPrompt ?? "") : "";
     }
     const result = round?.outcome === "scored" ? results(round) : null;
     byId("roster-title").textContent = result

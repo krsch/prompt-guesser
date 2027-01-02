@@ -1,4 +1,4 @@
-import type { ImageGenerationConfig } from "../GameConfig.js";
+import type { ImageGenerationConfig, OpenRouterBilling } from "../GameConfig.js";
 
 export const imageFailures = [
   "image_failure",
@@ -24,6 +24,7 @@ export class ImageGenerationError extends Error {
 
 export interface ImageGenerationOptions {
   readonly host: string;
+  readonly openRouterBilling?: OpenRouterBilling;
   readonly config: ImageGenerationConfig;
 }
 

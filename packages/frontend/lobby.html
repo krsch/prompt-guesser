@@ -33,6 +33,13 @@
             Use your saved display name. Host a new room for friends, or join an existing
             one with its code.
           </p>
+          <label class="field" id="billing-field" hidden>
+            <span>OpenRouter billing</span>
+            <select id="billing">
+              <option value="personal">Personal account</option>
+              <option value="server">Server account · no sign-in</option>
+            </select>
+          </label>
           <label class="field">
             <span>Room images</span>
             <select id="image-model">
@@ -75,7 +82,8 @@
           <label id="vision-setting" class="helper" hidden>
             <input type="checkbox" id="bot-vision" disabled />
             Let bots read generated images with Gemini 2.5 Flash Lite. One extra
-            OpenRouter charge per round with bot guessers.
+            OpenRouter charge per round with bot guessers, billed to the
+            <span id="vision-payer">personal</span> account.
           </label>
           <div class="cta-row">
             <a href="/api/images/connect" id="connect">Connect OpenRouter</a>

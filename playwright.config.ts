@@ -20,7 +20,7 @@ export default defineConfig({
     webServer: {
       command:
         "pnpm run prestart && pnpm --filter @prompt-guesser/backend-local exec tsx tests/support/browserServer.ts",
-      env: { PORT: "8790", OPENAI_API_KEY: "" },
+      env: { PORT: "8790", OPENAI_API_KEY: "", OPENROUTER_API_KEY: "" },
       url: baseURL + "/api/health",
     },
   }),

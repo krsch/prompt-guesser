@@ -14,7 +14,9 @@ export type ImageGenerationConfig =
     }
   | ({ readonly provider: "openrouter"; readonly model: string } & ImageSettings);
 
+export type OpenRouterBilling = "personal" | "server";
 export interface GameConfig {
+  readonly openRouterBilling: OpenRouterBilling;
   readonly botVision: boolean;
   readonly imageGeneration: ImageGenerationConfig;
   readonly totalRounds: number;
@@ -28,6 +30,7 @@ export type GameConfigOverrides = Partial<GameConfig>;
 
 export function createGameConfig(overrides: GameConfigOverrides = {}): GameConfig {
   return {
+    openRouterBilling: overrides.openRouterBilling ?? "personal",
     botVision: overrides.botVision ?? false,
     imageGeneration: overrides.imageGeneration ?? { provider: "mock" },
     totalRounds: overrides.totalRounds ?? 3,

@@ -42,6 +42,7 @@ export class ImageGenerationReactor implements GameReactor {
     try {
       imageUrl = await this.imageGenerator.generate(prompt, {
         host: game.lobby.host,
+        openRouterBilling: game.lobby.config.openRouterBilling,
         config: game.lobby.config.imageGeneration,
       });
     } catch (error) {

@@ -261,3 +261,39 @@ test("Quick play only requests bot vision after the host opts in", async ({ page
   await expect(vision).not.toBeChecked();
   await expect(vision).toBeDisabled();
 });
+
+test("server billing is opt-in and works without personal authorization", async ({
+  page,
+}) => {
+  await page.route("**/api/images", (route) =>
+    route.fulfill({ json: { connected: false, serverAvailable: true, models: [] } }),
+  );
+  await page.route("**/api/images?billing=server", (route) =>
+    route.fulfill({
+      json: { connected: false, serverAvailable: true, models: ["test/server"] },
+    }),
+  );
+  await page.route("**/api/images/price?*", (route) =>
+    route.fulfill({ json: { from: 0.02 } }),
+  );
+  await page.route("**/api/games", (route) =>
+    route.fulfill({ status: 400, json: { error: { message: "Test room" } } }),
+  );
+  await login(page, "Host");
+  await expect(page.locator("#billing")).toHaveValue("personal");
+  await page.locator("#billing").selectOption("server");
+  await expect(page.locator("#image-model")).toHaveValue("mock");
+  await page.locator("#image-model").selectOption("test/server");
+  await expect(page.locator("#image-price")).toContainText("server’s OpenRouter credits");
+  await page.locator("#bot-vision").check();
+  const room = page.waitForRequest("**/api/games");
+  await page.locator("#cta-host").click();
+  expect((await room).postDataJSON()).toEqual({
+    imageModel: "test/server",
+    botVision: true,
+    openRouterBilling: "server",
+  });
+  await page.locator("#billing").selectOption("personal");
+  await expect(page.locator("#image-model")).toHaveValue("mock");
+  await expect(page.locator("#bot-vision")).not.toBeChecked();
+});

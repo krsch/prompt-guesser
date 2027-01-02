@@ -53,9 +53,9 @@ Then open [http://localhost:8787](http://localhost:8787). Use `pnpm run dev` to 
 
 ### Room images
 
-The lobby starts with free local illustrations. To generate images, the host chooses **Connect OpenRouter**, authorizes the game in the browser, then selects a model before creating a room. Set a spending limit in OpenRouter. Every round sends the active player's prompt to the selected provider and spends the host's credits. Guests need no provider account. Per-image prices are starting estimates when available. Resolution and input costs may increase the charge.
+The lobby starts with free local illustrations. To generate images, the host chooses **Connect OpenRouter**, authorizes the game in the browser, then selects a model before creating a room. Set a spending limit in OpenRouter. Every round sends the active player's prompt to the selected provider and spends the selected account’s credits. Guests need no provider account. Per-image prices are starting estimates when available. Resolution and input costs may increase the charge.
 
-The room stores its image settings in `lobby.config.imageGeneration`. The local backend keeps OAuth credentials in memory for the host’s guest session. Each OpenRouter round uses the host’s current connection. Disconnecting stops generation in all of that host’s OpenRouter rooms until they reconnect. Revoke the key in OpenRouter to invalidate it there too. After one successful generation, **Replay** reuses the last image for every round of a new room without another request. A server restart clears sessions and replay images.
+The room stores its image settings in `lobby.config.imageGeneration`. The local backend keeps OAuth credentials in memory for the host’s guest session. Personal billing uses the host’s current connection. Disconnecting stops generation in their personal rooms until they reconnect. Revoke the key in OpenRouter to invalidate it there too. After one successful generation, **Replay** reuses the last image for every round of a new room without another request. A server restart clears sessions and replay images.
 
 Optional `OPENAI_API_KEY` makes server-billed OpenAI generation available to all hosts. Only enable this on a trusted server.
 
@@ -63,9 +63,17 @@ For generated images, **Image settings** accepts a shared style instruction of u
 
 During generation, the timer shows elapsed time. A skipped round shows a short explanation without exposing the secret prompt or raw provider response.
 
+### Server billing for private development
+
+Set `OPENROUTER_API_KEY` in the backend environment before starting the server. In the lobby, choose **OpenRouter billing → Server account**, then choose an image model. Quick Play and regular rooms both default to local illustrations. The server option appears only when a key is configured. No OpenRouter sign-in is needed for this mode.
+
+**Every host who can reach the server can spend this key’s credits.** Use a dedicated, spending-limited key only in a trusted environment. Keep the key out of the repository, browser and startup arguments. Never use the live test key as an implicit fallback.
+
+A room's `openRouterBilling` setting defaults to `personal`. Selecting `server` explicitly bills that account for OpenRouter images and optional bot vision. Rooms never switch accounts automatically. Direct OpenAI generation still uses its separate server key.
+
 ### Cloud Preview
 
-Set `CODEX_PREVIEW_HOST` to the hosted preview hostname so OAuth returns to the public HTTPS callback. When the runtime requires an outbound proxy, launch Node with its managed HTTPS proxy and CA certificate settings. The preview launcher may omit them even when terminal requests work. No shared OpenRouter key is needed.
+Set `CODEX_PREVIEW_HOST` to the hosted preview hostname so OAuth returns to the public HTTPS callback. When the runtime requires an outbound proxy, launch Node with its managed HTTPS proxy and CA certificate settings. The preview launcher may omit them even when terminal requests work. OAuth requires no shared key. For server billing, configure a Personal HTTP secret named `OPENROUTER_API_KEY` scoped to `openrouter.ai` and apply it to the current environment. The backend must inherit the placeholder and use the managed proxy. If the automatic launcher strips the placeholder, start the server from the configured environment with proxy support enabled. Do not paste the key into the launcher.
 
 ### Image tests
 
@@ -79,7 +87,7 @@ Bots have a server-assigned flag. They use the same commands and deadlines as hu
 
 Both room modes use the host’s selected image rules. Local mode chooses a bundled illustration by keyword. Try a moonlit lake, balloons over a desert, a snowy cabin or a lighthouse.
 
-After connecting OpenRouter and choosing a generated image or replay, the host can enable bot vision. This sends the round image to Gemini 2.5 Flash Lite through OpenRouter once per round with bot guessers, billed to the host. Bots use the returned captions to write decoys and weight votes. The request excludes the original prompt, player submissions and ballot. Local illustrations always use bundled captions. If vision fails, bots fall back to local play.
+After selecting an OpenRouter account and choosing a generated image or replay, the host can enable bot vision. This sends the round image to Gemini 2.5 Flash Lite through OpenRouter once per round with bot guessers, billed to the selected OpenRouter account. Bots use the returned captions to write decoys and weight votes. The request excludes the original prompt, player submissions and ballot. Local illustrations always use bundled captions. If vision fails, bots fall back to local play.
 
 For local testing, set `SAMPLE_IMAGE_DELAY_MS` to control the simulated generation delay (default 3000). Set `BOT_MISS_RATE` to a probability from 0 to 1 (default 0) to simulate missed actions. A missed action waits for the usual deadline. These settings apply at server startup.
 

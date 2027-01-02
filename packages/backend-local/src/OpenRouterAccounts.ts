@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 
 import { exchange, modelCatalog, type ImageModel } from "./adapters/OpenRouter.js";
-import type { PlayerId } from "./core.js";
+import type { PlayerId, OpenRouterBilling } from "./core.js";
 import type { Session, SessionStore } from "./session.js";
 
 interface Account {
@@ -17,7 +17,15 @@ export class OpenRouterAccounts {
   >();
   private readonly accounts = new WeakMap<Session, Account>();
 
-  constructor(private readonly sessions: SessionStore) {}
+  private readonly serverCatalog = new WeakMap<Session, readonly ImageModel[]>();
+  constructor(
+    private readonly sessions: SessionStore,
+    private readonly serverKey?: string,
+  ) {}
+
+  get serverAvailable(): boolean {
+    return Boolean(this.serverKey);
+  }
 
   connect(session: Session, callback: string): string {
     const verifier = randomBytes(32).toString("base64url");
@@ -45,12 +53,27 @@ export class OpenRouterAccounts {
     this.pending.delete(session);
   }
 
-  get(player: PlayerId): Account | undefined {
+  get(player: PlayerId, billing: OpenRouterBilling = "personal"): Account | undefined {
     const session = this.sessions.forPlayer(player);
-    return session && this.accounts.get(session);
+    if (!session) return undefined;
+    if (billing === "server") {
+      return this.serverKey
+        ? { session, key: this.serverKey, catalog: this.serverCatalog.get(session) ?? [] }
+        : undefined;
+    }
+    return this.accounts.get(session);
   }
 
-  async catalog(session: Session): Promise<readonly string[]> {
+  async catalog(
+    session: Session,
+    billing: OpenRouterBilling = "personal",
+  ): Promise<readonly string[]> {
+    if (billing === "server") {
+      if (!this.serverKey) return [];
+      const catalog = await modelCatalog(this.serverKey);
+      this.serverCatalog.set(session, catalog);
+      return catalog.map((m) => m.id);
+    }
     const account = this.accounts.get(session);
     if (!account) return [];
     const catalog = await modelCatalog(account.key);
